@@ -64,10 +64,10 @@ spec:
             - {name: media, mountPath: /media}
       containers:
         - name: app
-          # v0.20.0, same image as production player/xplayer (config
-          # sha256:162900a3...). The digest makes the pull immutable, so
+          # v0.20.0 rebuilt on Go 1.27.4 (conf task ds4), the same image as
+          # production player/xplayer. The digest makes the pull immutable, so
           # IfNotPresent is enough and a restart needs no registry.
-          image: registry.lan.buetow.org:30001/player:021e6fe@sha256:93966ca5afcad5ade87552c408e9f295184ce04fc1820d545eb2eaef29130511
+          image: registry.lan.buetow.org:30001/player:021e6fe-runtime20261203@sha256:d5ff26ae5df86c94287e231fbab13300c6a212e7b43924815a65fe02bea21e12
           imagePullPolicy: IfNotPresent
           securityContext:
             runAsNonRoot: true

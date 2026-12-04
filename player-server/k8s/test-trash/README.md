@@ -8,8 +8,9 @@ thumbnails and transcodes share that instance's data volume. The media volume
 starts with empty writable sets `trash-tests` and `other-tests`.
 
 `instance.yaml` pins the app image to the approved production release by tag
-and digest (currently v0.20.0, `player:021e6fe`, the same image as the
-production Player and xplayer). It is not a regression baseline: when
+and digest (currently v0.20.0 rebuilt on Go 1.27.4,
+`player:021e6fe-runtime20261203`, the same image as the production Player and
+xplayer). It is not a regression baseline: when
 production moves to a new release, update the pin here, re-apply, and rerun
 the browser suite below. Deploy or update it with:
 
@@ -18,6 +19,11 @@ kubectl apply -f k8s/test-trash/instance.yaml
 kubectl -n player-trash-test rollout status deployment/player
 kubectl -n player-trash-test exec deploy/player -c app -- /app/player --version
 ```
+
+The local-path PVCs bind the pod to r2, so every r2 reboot (a cluster power
+cycle) restarts it: last state exit 255 `Unknown`, the init container restarts
+too. A high restart count therefore tracks r2's `last -x reboot`, not a crash
+loop.
 
 To test an unreleased build, push it under its own immutable tag (the git
 SHA, never a reused tag) and put that tag in `instance.yaml` for the test
