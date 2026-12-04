@@ -133,10 +133,11 @@ func TestIsCoverImageExt(t *testing.T) {
 
 // mimeCases pairs each file name with the hard-coded fallback MIME type
 // that MIMETypeForExt returns when the system lookup has no entry. The
-// runtime image (Alpine, no mailcap or shared-mime-info) answers only from
-// Go's built-in table (jpg, jpeg, png, gif, webp, avif, svg among these
-// cases, with the same values), so every other case is served from the
-// fallback in production. Upper-case names cover the extension ToLower.
+// runtime image (Alpine, no mailcap or shared-mime-info) answers first from
+// Go's built-in table, which among these cases knows mp4, webm, mp3, flac,
+// wav, m4a, ogg, opus, bmp, bin and the image types (Go 1.27, same values);
+// mpg/mpeg, mkv, avi, mov, wmv, asf, flv, aac, m4b and wma are served from
+// the fallback in production. Upper-case names cover the extension ToLower.
 var mimeCases = []struct {
 	name     string
 	fallback string
