@@ -20,10 +20,11 @@ kubectl -n player-trash-test rollout status deployment/player
 kubectl -n player-trash-test exec deploy/player -c app -- /app/player --version
 ```
 
-The local-path PVCs bind the pod to r2, so every r2 reboot (a cluster power
-cycle) restarts it: last state exit 255 `Unknown`, the init container restarts
-too. A high restart count therefore tracks r2's `last -x reboot`, not a crash
-loop.
+The local-path PVs carry node affinity to r2, so the pod cannot leave r2
+without recreating its PVCs (and losing the test data). Every r2 reboot (a
+cluster power cycle) restarts it: last state exit 255 `Unknown`, the init
+container restarts too. A high restart count therefore tracks r2's
+`last -x reboot`, not a crash loop.
 
 To test an unreleased build, push it under its own immutable tag (the git
 SHA, never a reused tag) and put that tag in `instance.yaml` for the test

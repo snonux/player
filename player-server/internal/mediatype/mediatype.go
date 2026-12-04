@@ -67,13 +67,18 @@ func IsCoverImageExt(name string) bool {
 	return isInSet(coverImageExts, ext)
 }
 
+// osMIMEByExt is the system MIME lookup: Go's built-in table plus the OS
+// mime database. It is a variable only so tests can stub the host database
+// and exercise the fallback path that minimal runtime images take.
+var osMIMEByExt = mime.TypeByExtension
+
 // MIMETypeForExt returns an HTTP Content-Type for a file name.
-// It first consults the OS mime database, then falls back to a hard-coded
-// mapping for known media extensions, and finally returns
+// It first consults the system lookup (osMIMEByExt), then falls back to a
+// hard-coded mapping for known media extensions, and finally returns
 // application/octet-stream.
 func MIMETypeForExt(name string) string {
 	ext := strings.ToLower(filepath.Ext(name))
-	if t := mime.TypeByExtension(ext); t != "" {
+	if t := osMIMEByExt(ext); t != "" {
 		return t
 	}
 	if t := fallbackVideoMIME(ext); t != "" {

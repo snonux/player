@@ -1,7 +1,6 @@
 package mediatype
 
 import (
-	"mime"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -133,9 +132,11 @@ func TestIsCoverImageExt(t *testing.T) {
 }
 
 // mimeCases pairs each file name with the hard-coded fallback MIME type
-// that MIMETypeForExt returns when the OS MIME database has no entry.
-// The runtime image (Alpine, no mailcap or shared-mime-info) always takes
-// the fallback path, so these values are what production serves.
+// that MIMETypeForExt returns when the system lookup has no entry. The
+// runtime image (Alpine, no mailcap or shared-mime-info) answers only from
+// Go's built-in table (jpg, jpeg, png, gif, webp, avif, svg among these
+// cases, with the same values), so every other case is served from the
+// fallback in production. Upper-case names cover the extension ToLower.
 var mimeCases = []struct {
 	name     string
 	fallback string
@@ -144,6 +145,7 @@ var mimeCases = []struct {
 	{"movie.mpg", "video/mpeg"},
 	{"movie.MPEG", "video/mpeg"},
 	{"song.mkv", "video/x-matroska"},
+	{"song.MKV", "video/x-matroska"},
 	{"song.avi", "video/x-msvideo"},
 	{"clip.mov", "video/quicktime"},
 	{"clip.wmv", "video/x-ms-wmv"},
@@ -151,6 +153,7 @@ var mimeCases = []struct {
 	{"clip.flv", "video/x-flv"},
 	{"clip.webm", "video/webm"},
 	{"song.mp3", "audio/mpeg"},
+	{"song.MP3", "audio/mpeg"},
 	{"song.flac", "audio/flac"},
 	{"song.wav", "audio/wav"},
 	{"song.aac", "audio/mp4"},
@@ -160,7 +163,7 @@ var mimeCases = []struct {
 	{"song.m4b", "audio/x-m4b"},
 	{"song.wma", "audio/x-ms-wma"},
 	{"photo.jpg", "image/jpeg"},
-	{"photo.jpeg", "image/jpeg"},
+	{"photo.JPEG", "image/jpeg"},
 	{"photo.png", "image/png"},
 	{"photo.gif", "image/gif"},
 	{"photo.webp", "image/webp"},
@@ -170,27 +173,49 @@ var mimeCases = []struct {
 	{"unknown.bin", "application/octet-stream"},
 }
 
-// TestMIMETypeForExt checks the lookup order: the OS MIME database wins and
-// the fallback applies only when it has no entry. The expected value is
-// derived from this host's database instead of pinned, because the answer
-// for mkv, webm, avi or aac differs between shared-mime-info releases
-// (video/matroska vs video/x-matroska, audio/webm vs video/webm, ...).
-func TestMIMETypeForExt(t *testing.T) {
+// stubOSMIME replaces the system lookup for one test, so the result does not
+// depend on the host's shared-mime-info release.
+func stubOSMIME(t *testing.T, lookup func(string) string) {
+	t.Helper()
+	orig := osMIMEByExt
+	osMIMEByExt = lookup
+	t.Cleanup(func() { osMIMEByExt = orig })
+}
+
+// TestMIMETypeForExt_Fallback runs MIMETypeForExt with an empty system
+// lookup, the path the runtime image takes for media extensions: every case
+// must come from the hard-coded table.
+func TestMIMETypeForExt_Fallback(t *testing.T) {
+	stubOSMIME(t, func(string) string { return "" })
 	for _, c := range mimeCases {
-		t.Run(c.name, func(t *testing.T) {
-			want := c.fallback
-			if osType := mime.TypeByExtension(strings.ToLower(filepath.Ext(c.name))); osType != "" {
-				want = osType
-			}
-			if got := MIMETypeForExt(c.name); got != want {
-				t.Errorf("MIMETypeForExt(%q) = %q, want %q", c.name, got, want)
-			}
-		})
+		if got := MIMETypeForExt(c.name); got != c.fallback {
+			t.Errorf("MIMETypeForExt(%q) = %q, want fallback %q", c.name, got, c.fallback)
+		}
 	}
 }
 
-// TestMIMEFallback pins the hard-coded table independent of the host, since
-// it is what the runtime image serves.
+// TestMIMETypeForExt_SystemWins checks the lookup order: a system answer
+// beats the fallback, and the lookup gets the lower-cased extension.
+func TestMIMETypeForExt_SystemWins(t *testing.T) {
+	var asked []string
+	stubOSMIME(t, func(ext string) string {
+		asked = append(asked, ext)
+		return "test/sentinel"
+	})
+	for _, c := range mimeCases {
+		if got := MIMETypeForExt(c.name); got != "test/sentinel" {
+			t.Errorf("MIMETypeForExt(%q) = %q, want the system answer", c.name, got)
+		}
+	}
+	for _, ext := range asked {
+		if ext != strings.ToLower(ext) {
+			t.Errorf("system lookup got %q, want a lower-case extension", ext)
+		}
+	}
+}
+
+// TestMIMEFallback pins the hard-coded table through the helpers alone,
+// independent of the host.
 func TestMIMEFallback(t *testing.T) {
 	for _, c := range mimeCases {
 		ext := strings.ToLower(filepath.Ext(c.name))
