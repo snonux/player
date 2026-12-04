@@ -35,7 +35,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/snonux/player/internal/mediatype"
+	"git.buetow.org/player/player-server/internal/mediatype"
 )
 
 // FormatWhitelist lists the demuxers allowed to open audio and video files:

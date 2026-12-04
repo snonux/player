@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/probe"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/probe"
 )
 
 // AudioFormat is the encoding of an audio item as stored, plus whether

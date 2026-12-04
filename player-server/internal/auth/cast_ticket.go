@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/snonux/player/internal/clock"
+	"git.buetow.org/player/player-server/internal/clock"
 )
 
 // ErrInvalidCastTicket is returned for a cast ticket that is malformed,

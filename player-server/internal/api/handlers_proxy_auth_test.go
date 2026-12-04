@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal"
-	"github.com/snonux/player/internal/auth"
-	"github.com/snonux/player/internal/clock"
+	"git.buetow.org/player/player-server/internal"
+	"git.buetow.org/player/player-server/internal/auth"
+	"git.buetow.org/player/player-server/internal/clock"
 )
 
 func TestAuthStatusPublic(t *testing.T) {

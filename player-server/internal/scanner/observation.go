@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/snonux/player/internal/mediatype"
+	"git.buetow.org/player/player-server/internal/mediatype"
 )
 
 // SourceSignature observes source metadata without probing, indexing or writing.

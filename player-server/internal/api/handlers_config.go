@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"github.com/snonux/player/internal"
+	"git.buetow.org/player/player-server/internal"
 )
 
 // handleConfig serves the client configuration and capabilities.

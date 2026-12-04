@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal/clock"
+	"git.buetow.org/player/player-server/internal/clock"
 )
 
 // writeCached creates a cache file of the given size and modification time.

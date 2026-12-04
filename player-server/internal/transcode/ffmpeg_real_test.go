@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal/clock"
+	"git.buetow.org/player/player-server/internal/clock"
 )
 
 // requireFFmpegEnv makes the real-ffmpeg tests mandatory. They skip when the

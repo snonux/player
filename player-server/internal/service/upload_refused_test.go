@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/probe"
-	"github.com/snonux/player/internal/repository"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/probe"
+	"git.buetow.org/player/player-server/internal/repository"
 )
 
 // TestUploadMedia_RefusedFileLeavesNothing uploads, through the real prober

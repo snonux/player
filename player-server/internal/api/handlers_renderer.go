@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/snonux/player/internal/renderer"
+	"git.buetow.org/player/player-server/internal/renderer"
 )
 
 type rendererCommand struct {

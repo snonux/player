@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // ArtistCredit is one explicitly tagged person and their roles on a song.

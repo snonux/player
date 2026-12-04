@@ -2,7 +2,7 @@
 
 **Status:** Proposal / Decision gate — requires user approval before implementation.
 **Date:** 2026-05-18
-**Scope:** `github.com/snonux/player` monorepo — `player-server/` (Go) and `player-android/` (Flutter)
+**Scope:** `git.buetow.org/player/player-server` monorepo — `player-server/` (Go) and `player-android/` (Flutter)
 
 ---
 
@@ -23,7 +23,7 @@
 
 ### The choice: GitHub Actions (primary), Woodpecker optional
 
-The repository lives at `github.com/snonux/player`. GitHub Actions
+The repository lives at `git.buetow.org/player/player-server`. GitHub Actions
 (`.github/workflows/`) is the native CI for that host. Historical
 `.woodpecker/` pipelines remain in-tree as an optional/self-hosted path:
 

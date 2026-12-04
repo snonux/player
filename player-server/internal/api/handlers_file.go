@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 // ------------------------------------------------------------------

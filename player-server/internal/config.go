@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/snonux/player/internal/auth"
+	"git.buetow.org/player/player-server/internal/auth"
 )
 
 // Default configuration values.

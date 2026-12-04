@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/snonux/player/internal/clock"
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/repository"
+	"git.buetow.org/player/player-server/internal/clock"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/repository"
 )
 
 // Compile-time check that *sessionManager satisfies the SessionManager interface.

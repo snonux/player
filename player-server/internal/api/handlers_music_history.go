@@ -2,9 +2,9 @@ package api
 
 import (
 	"encoding/json"
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/repository"
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/repository"
+	"git.buetow.org/player/player-server/internal/service"
 	"net/http"
 	"strconv"
 )

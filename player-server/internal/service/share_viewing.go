@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // A share's max_uses counts viewings, not HTTP requests: a player fetches one

@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // latestProgressTime returns the latest edit time of ordinary media's

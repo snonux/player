@@ -8,7 +8,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/snonux/player/internal/thumb"
+	"git.buetow.org/player/player-server/internal/thumb"
 )
 
 // confinedPath checks both the lexical path and existing symlink ancestors.

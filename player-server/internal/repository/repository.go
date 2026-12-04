@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // Store is the composite interface for all repositories.

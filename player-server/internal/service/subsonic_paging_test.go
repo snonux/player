@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // B7: paging with client-supplied counts and offsets near MaxInt or below

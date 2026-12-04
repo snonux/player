@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/snonux/player/internal/probe"
+	"git.buetow.org/player/player-server/internal/probe"
 )
 
 // Optional richness never makes otherwise usable line lyrics unavailable.

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/snonux/player/internal/ffsafe"
-	"github.com/snonux/player/internal/ffsafe/ffsafetest"
+	"git.buetow.org/player/player-server/internal/ffsafe"
+	"git.buetow.org/player/player-server/internal/ffsafe/ffsafetest"
 )
 
 func TestFormatArgs(t *testing.T) {

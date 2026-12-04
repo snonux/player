@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"github.com/snonux/player/internal/repository"
+	"git.buetow.org/player/player-server/internal/repository"
 )
 
 // handleServerIdentity is credential-free so clients can test a paired address

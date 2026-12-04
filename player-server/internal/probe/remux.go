@@ -10,7 +10,7 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/snonux/player/internal/ffsafe"
+	"git.buetow.org/player/player-server/internal/ffsafe"
 )
 
 // Remuxer remuxes media on-the-fly to a browser-friendly container.

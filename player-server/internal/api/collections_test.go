@@ -8,8 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 // Exercise the response boundary with nil collections from services. Repositories

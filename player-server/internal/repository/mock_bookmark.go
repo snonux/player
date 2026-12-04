@@ -3,7 +3,7 @@ package repository
 import (
 	"context"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // MockBookmarkRepo is a hand-written bookmark repository fake.

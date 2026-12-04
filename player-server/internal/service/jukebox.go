@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/snonux/player/internal/jukebox"
+	"git.buetow.org/player/player-server/internal/jukebox"
 )
 
 // JukeboxService is the optional A02a server-audio control surface.

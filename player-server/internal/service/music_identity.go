@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/repository"
-	"github.com/snonux/player/internal/scanner"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/repository"
+	"git.buetow.org/player/player-server/internal/scanner"
 )
 
 var (

@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
+	"git.buetow.org/player/player-server/internal/ffsafe"
+	"git.buetow.org/player/player-server/internal/mediatype"
+	"git.buetow.org/player/player-server/internal/model"
 	"github.com/rwcarlsen/goexif/exif"
-	"github.com/snonux/player/internal/ffsafe"
-	"github.com/snonux/player/internal/mediatype"
-	"github.com/snonux/player/internal/model"
 )
 
 const (

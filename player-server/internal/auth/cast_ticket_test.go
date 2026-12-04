@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal/clock"
+	"git.buetow.org/player/player-server/internal/clock"
 )
 
 func TestCastTicket_RoundTrip(t *testing.T) {

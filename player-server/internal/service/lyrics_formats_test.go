@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/probe"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/probe"
 )
 
 func TestAdditionalLyricsFormats(t *testing.T) {

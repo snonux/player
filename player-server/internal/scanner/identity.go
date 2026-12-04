@@ -4,7 +4,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // MatchKind ranks how confidently a missing audio row matches a new one.

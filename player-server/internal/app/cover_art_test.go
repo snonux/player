@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal"
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // Exercise the real Android cover endpoint with the production service wiring,

@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/thumb"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/thumb"
 )
 
 // ThumbnailMaker is what the services need to create and delete generated

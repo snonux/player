@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal"
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 func TestProviderLyricsExplicitAccountAndContentBoundaries(t *testing.T) {

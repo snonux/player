@@ -3,7 +3,7 @@ package service
 import (
 	"sort"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // MusicMix is a finite, explained local-library queue, separate from live radio.

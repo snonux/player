@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/snonux/player/internal/service"
-	"github.com/snonux/player/internal/web"
+	"git.buetow.org/player/player-server/internal/service"
+	"git.buetow.org/player/player-server/internal/web"
 )
 
 type createShareRequest struct {

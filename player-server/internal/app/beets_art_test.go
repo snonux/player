@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal/clock"
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/probe"
-	"github.com/snonux/player/internal/scanner"
-	"github.com/snonux/player/internal/thumb"
+	"git.buetow.org/player/player-server/internal/clock"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/probe"
+	"git.buetow.org/player/player-server/internal/scanner"
+	"git.buetow.org/player/player-server/internal/thumb"
 )
 
 // Shared Beets artwork goes through the ordinary authenticated thumbnail route,

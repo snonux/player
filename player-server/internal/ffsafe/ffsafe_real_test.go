@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/snonux/player/internal/ffsafe/ffsafetest"
+	"git.buetow.org/player/player-server/internal/ffsafe/ffsafetest"
 )
 
 // These tests run the real ffprobe with the arguments built here. They skip

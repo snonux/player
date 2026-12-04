@@ -1,4 +1,4 @@
-# LLM e2e pipeline for github.com/snonux/player
+# LLM e2e pipeline for git.buetow.org/player/player-server
 #
 # Trigger: Manual only — do NOT configure a Woodpecker cron schedule for this
 #          pipeline. The intended way to run LLM e2e tests is locally via:

@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // Membership returns caller-readable lists with caller-visible song identities.

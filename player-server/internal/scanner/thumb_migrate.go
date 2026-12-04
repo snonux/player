@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/thumb"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/thumb"
 )
 
 // This file holds the migration of thumbnails written under an older naming

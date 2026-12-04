@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 func (s *Server) handlePlaylistRules(w http.ResponseWriter, r *http.Request) {

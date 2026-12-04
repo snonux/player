@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 type queueAlbumMembership struct {

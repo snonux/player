@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/transcode"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/transcode"
 )
 
 // CompatStreamService returns a client-compatible rendition (H.264/AAC MP4

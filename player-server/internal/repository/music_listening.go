@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // MusicListeningRepo reads personal counters; callers must apply current ACLs.

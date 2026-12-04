@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/repository"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/repository"
 )
 
 // Independent bearer tokens represent installations of the Android app. These

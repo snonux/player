@@ -8,9 +8,9 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/snonux/player/internal/ffsafe/ffsafetest"
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/probe"
+	"git.buetow.org/player/player-server/internal/ffsafe/ffsafetest"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/probe"
 )
 
 func TestParseLyrics(t *testing.T) {

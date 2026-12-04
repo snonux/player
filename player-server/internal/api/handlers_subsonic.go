@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/snonux/player/internal"
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/service"
-	"github.com/snonux/player/internal/subsonic"
+	"git.buetow.org/player/player-server/internal"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/service"
+	"git.buetow.org/player/player-server/internal/subsonic"
 )
 
 // handleSubsonic serves /rest/{action} and /rest/{action}.view.

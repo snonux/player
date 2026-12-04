@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal/clock"
+	"git.buetow.org/player/player-server/internal/clock"
 )
 
 // fakeRunner is a Runner that writes a fixed payload instead of running

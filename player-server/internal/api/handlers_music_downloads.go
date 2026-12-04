@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 func (s *Server) handleMusicDownloads(w http.ResponseWriter, r *http.Request) {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 func (s *Server) handleChangeLyrics(w http.ResponseWriter, r *http.Request) {

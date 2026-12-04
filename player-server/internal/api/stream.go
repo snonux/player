@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 // fileETag formats the legacy size/mtime cover validator. Media byte validators

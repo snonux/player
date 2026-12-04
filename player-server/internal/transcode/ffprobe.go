@@ -6,7 +6,7 @@ import (
 	"os/exec"
 	"strconv"
 
-	"github.com/snonux/player/internal/ffsafe"
+	"git.buetow.org/player/player-server/internal/ffsafe"
 )
 
 // mediaInfo describes the container and the first video and first audio

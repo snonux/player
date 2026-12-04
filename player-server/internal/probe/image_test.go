@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/snonux/player/internal/mediatype"
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/mediatype"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 func generateEXIFImage(t *testing.T, dst string) {

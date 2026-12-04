@@ -1,4 +1,4 @@
-module github.com/snonux/player
+module git.buetow.org/player/player-server
 
 go 1.25.0
 

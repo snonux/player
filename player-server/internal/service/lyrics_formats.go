@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/snonux/player/internal/probe"
+	"git.buetow.org/player/player-server/internal/probe"
 	"gopkg.in/yaml.v3"
 )
 

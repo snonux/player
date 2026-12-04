@@ -2,7 +2,7 @@ package api
 
 import (
 	"encoding/json"
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal/service"
 	"net/http"
 )
 

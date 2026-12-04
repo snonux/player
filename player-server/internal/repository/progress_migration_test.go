@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 func TestProgressMigration_BackfillsExistingSessionPlayback(t *testing.T) {

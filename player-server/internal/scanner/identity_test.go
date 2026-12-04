@@ -3,7 +3,7 @@ package scanner
 import (
 	"testing"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 func TestClassifyMatch_RecordingMBID(t *testing.T) {

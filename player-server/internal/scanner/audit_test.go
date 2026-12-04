@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/snonux/player/internal/clock"
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/probe"
-	"github.com/snonux/player/internal/repository"
-	"github.com/snonux/player/internal/thumb"
+	"git.buetow.org/player/player-server/internal/clock"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/probe"
+	"git.buetow.org/player/player-server/internal/repository"
+	"git.buetow.org/player/player-server/internal/thumb"
 )
 
 func auditScanner(t *testing.T, root string, probeFn func(context.Context, string) (*model.Metadata, error)) (*FSScanner, *repository.SQLite) {

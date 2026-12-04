@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/snonux/player/internal"
-	"github.com/snonux/player/internal/repository"
+	"git.buetow.org/player/player-server/internal"
+	"git.buetow.org/player/player-server/internal/repository"
 )
 
 func TestServerIdentityPublicAliases(t *testing.T) {

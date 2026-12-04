@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // apiError is a sentinel error that knows its own HTTP status. It implements

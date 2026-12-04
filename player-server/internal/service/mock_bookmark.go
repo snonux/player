@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 func (m *MockMediaService) ListBookmarks(ctx context.Context, mediaID, userID int64) ([]model.Bookmark, error) {

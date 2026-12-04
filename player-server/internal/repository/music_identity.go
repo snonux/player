@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // MusicIdentityRepo stores ambiguous music move/retag conflicts for admin recovery.

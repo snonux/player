@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/snonux/player/internal/plugin"
+	"git.buetow.org/player/player-server/internal/plugin"
 )
 
 // ErrPluginDisabled is returned when invoking a disabled plugin.

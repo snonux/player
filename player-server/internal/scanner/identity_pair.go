@@ -1,6 +1,6 @@
 package scanner
 
-import "github.com/snonux/player/internal/model"
+import "git.buetow.org/player/player-server/internal/model"
 
 // IdentityPair is a deliberate missing→new assignment, or an unresolved conflict.
 type IdentityPair struct {

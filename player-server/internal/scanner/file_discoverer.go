@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/snonux/player/internal/mediatype"
+	"git.buetow.org/player/player-server/internal/mediatype"
 )
 
 // appleDoublePrefix is the filename prefix macOS uses for AppleDouble

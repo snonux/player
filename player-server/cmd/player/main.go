@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/snonux/player/internal"
-	"github.com/snonux/player/internal/app"
+	"git.buetow.org/player/player-server/internal"
+	"git.buetow.org/player/player-server/internal/app"
 )
 
 // parseVersionFlag parses CLI flags and returns whether --version was requested.

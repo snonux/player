@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // ToggleFavorite inserts or deletes a favorite row, returning whether it is now favorited.

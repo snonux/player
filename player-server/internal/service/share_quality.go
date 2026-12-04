@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/transcode"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/transcode"
 )
 
 var errShareOriginalOnly = &apiError{msg: "this share permits Original audio only; use its playback link with a compatible player", status: http.StatusBadRequest}

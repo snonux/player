@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/snonux/player/internal/ffsafe"
+	"git.buetow.org/player/player-server/internal/ffsafe"
 )
 
 // maxFormatOutputBytes bounds ffprobe's answer: stream entries only, no tags.

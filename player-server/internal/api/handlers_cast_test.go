@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal"
-	"github.com/snonux/player/internal/auth"
-	"github.com/snonux/player/internal/clock"
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/service"
-	"github.com/snonux/player/internal/transcode"
+	"git.buetow.org/player/player-server/internal"
+	"git.buetow.org/player/player-server/internal/auth"
+	"git.buetow.org/player/player-server/internal/clock"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/service"
+	"git.buetow.org/player/player-server/internal/transcode"
 )
 
 // castTestEnv is a Server whose media service lets user 1 stream media 5

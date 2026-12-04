@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 func (s *Server) handleProgress(w http.ResponseWriter, r *http.Request) {

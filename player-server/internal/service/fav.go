@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 
-	"github.com/snonux/player/internal/repository"
+	"git.buetow.org/player/player-server/internal/repository"
 )
 
 // favService handles toggling favorite status.

@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/snonux/player/internal/podcast"
+	"git.buetow.org/player/player-server/internal/podcast"
 )
 
 // The podcast synchronization migration of the former podcast sync contract.

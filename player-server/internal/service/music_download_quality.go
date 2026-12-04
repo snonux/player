@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/snonux/player/internal/transcode"
+	"git.buetow.org/player/player-server/internal/transcode"
 )
 
 // MusicDownloadQuality snapshots an independent download profile for an archive.

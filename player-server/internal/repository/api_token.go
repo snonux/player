@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // Create inserts a new API token and returns the generated ID.

@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/snonux/player/internal/clock"
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/scanner"
+	"git.buetow.org/player/player-server/internal/clock"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/scanner"
 )
 
 // ScanLifecycle is the application-owned scan worker lifecycle.

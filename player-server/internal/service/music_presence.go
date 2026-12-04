@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/snonux/player/internal/clock"
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/clock"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 const presenceTTL = 45 * time.Second

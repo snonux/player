@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // eest is a zone three hours ahead of UTC, as on the server where shares

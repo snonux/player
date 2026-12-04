@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/snonux/player/internal/ffsafe"
+	"git.buetow.org/player/player-server/internal/ffsafe"
 )
 
 // MaxLyricsBytes bounds sidecar text and embedded lyrics.

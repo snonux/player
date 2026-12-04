@@ -4,8 +4,8 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/snonux/player/internal"
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 // TestNewServerWithLogger_ErrorsOnNilConfig verifies that the constructor

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/repository"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/repository"
 )
 
 func TestFavService_ToggleFavorite(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/snonux/player/internal/clock"
+	"git.buetow.org/player/player-server/internal/clock"
 
 	// Register the pure-Go SQLite driver with database/sql.
 	_ "modernc.org/sqlite"

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal/plugin"
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal/plugin"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 func TestPluginAdminAPI_EnableInvokeDisable(t *testing.T) {

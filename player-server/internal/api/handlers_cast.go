@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/snonux/player/internal/auth"
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal/auth"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 // castTicketTTL bounds how long a cast URL works. It must outlast a long

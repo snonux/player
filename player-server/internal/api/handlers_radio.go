@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/radio"
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/radio"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 // radioIdleTimeout ends a relay when the station sends nothing for this

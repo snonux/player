@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"github.com/snonux/player/internal/repository"
+	"git.buetow.org/player/player-server/internal/repository"
 )
 
 // SetMusicFavorite validates current read access before saving an account heart.

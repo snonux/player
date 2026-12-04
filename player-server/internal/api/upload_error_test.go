@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	internal "github.com/snonux/player/internal"
-	"github.com/snonux/player/internal/auth"
-	"github.com/snonux/player/internal/clock"
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/service"
+	internal "git.buetow.org/player/player-server/internal"
+	"git.buetow.org/player/player-server/internal/auth"
+	"git.buetow.org/player/player-server/internal/clock"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 // TestServer_UploadErrorBodies pins status and exact body of failed

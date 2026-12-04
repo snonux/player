@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/snonux/player/internal/jukebox"
+	"git.buetow.org/player/player-server/internal/jukebox"
 )
 
 func TestEngine_Disabled(t *testing.T) {

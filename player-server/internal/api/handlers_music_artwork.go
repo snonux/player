@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 func (s *Server) handleMusicArtwork(w http.ResponseWriter, r *http.Request) {

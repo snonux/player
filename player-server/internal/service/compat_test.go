@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/repository"
-	"github.com/snonux/player/internal/thumb"
-	"github.com/snonux/player/internal/transcode"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/repository"
+	"git.buetow.org/player/player-server/internal/thumb"
+	"git.buetow.org/player/player-server/internal/transcode"
 )
 
 // fakeRenditions is a RenditionProvider that records its calls.

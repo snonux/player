@@ -6,9 +6,9 @@ import (
 	"math"
 	"testing"
 
-	"github.com/snonux/player/internal/clock"
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/repository"
+	"git.buetow.org/player/player-server/internal/clock"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/repository"
 )
 
 // Nonfinite float values cannot be represented as JSON, so also exercise the

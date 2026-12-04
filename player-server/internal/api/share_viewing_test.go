@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal"
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 // Both presented credentials are handed to the service, the parameter first:

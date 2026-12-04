@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/snonux/player/internal"
+	"git.buetow.org/player/player-server/internal"
 )
 
 const (

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal/clock"
-	"github.com/snonux/player/internal/ffsafe"
+	"git.buetow.org/player/player-server/internal/clock"
+	"git.buetow.org/player/player-server/internal/ffsafe"
 )
 
 // TestFFmpegArgs pins the complete argument lists. It needs no ffmpeg, so the

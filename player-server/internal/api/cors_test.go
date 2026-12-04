@@ -5,8 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/snonux/player/internal"
-	"github.com/snonux/player/internal/repository"
+	"git.buetow.org/player/player-server/internal"
+	"git.buetow.org/player/player-server/internal/repository"
 )
 
 func TestServer_CORSDisabled(t *testing.T) {

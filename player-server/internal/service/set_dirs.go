@@ -4,8 +4,8 @@ import (
 	"context"
 	"path/filepath"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/thumb"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/thumb"
 )
 
 // musicLibraryGetter is the store method needed to find a set's library.

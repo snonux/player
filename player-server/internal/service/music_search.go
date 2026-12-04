@@ -4,7 +4,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 // MusicSearchResult groups matches from an already permission-filtered catalog.

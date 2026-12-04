@@ -273,7 +273,7 @@ Run scenario
 3. **File a GitHub issue (opt-in)** — for nightly runs only, if the task has
    been open for more than 24 hours without human annotation, the agent can
    create a GitHub issue via the `gh` CLI for
-   `github.com/snonux/player`. This is opt-in and controlled by an environment
+   `git.buetow.org/player/player-server`. This is opt-in and controlled by an environment
    variable `LLM_E2E_OPEN_ISSUE=true`.
 
 **What the agent does NOT do:**

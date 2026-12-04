@@ -4,8 +4,8 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/transcode"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/transcode"
 )
 
 // QualityStreamService offers explicitly selected audio encodes with the same

@@ -74,7 +74,7 @@ The Beelink x86 nodes are more capable, but:
 
 For now: a simple cloud CI job that runs `flutter analyze` and `flutter test`. No emulator, no KVM, no self-hosted runner. When integration tests land, revisit whether to use GitHub Actions KVM runners or a homelab x86 node.
 
-**CI platform:** The monorepo hosts on `github.com/snonux/player` and uses GitHub Actions as the primary CI. Optional self-hosted Woodpecker agents may still run from `.woodpecker/` if desired; that choice only affects workflow file syntax.
+**CI platform:** The monorepo hosts on `git.buetow.org/player/player-server` and uses GitHub Actions as the primary CI. Optional self-hosted Woodpecker agents may still run from `.woodpecker/` if desired; that choice only affects workflow file syntax.
 
 ---
 

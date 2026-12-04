@@ -5,8 +5,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/snonux/player/internal/jukebox"
-	"github.com/snonux/player/internal/service"
+	"git.buetow.org/player/player-server/internal/jukebox"
+	"git.buetow.org/player/player-server/internal/service"
 )
 
 type jukeboxCommand struct {

@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/snonux/player/internal/service"
-	"github.com/snonux/player/internal/transcode"
+	"git.buetow.org/player/player-server/internal/service"
+	"git.buetow.org/player/player-server/internal/transcode"
 )
 
 const (

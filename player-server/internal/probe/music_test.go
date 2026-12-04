@@ -9,8 +9,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/snonux/player/internal/ffsafe/ffsafetest"
-	"github.com/snonux/player/internal/model"
+	"git.buetow.org/player/player-server/internal/ffsafe/ffsafetest"
+	"git.buetow.org/player/player-server/internal/model"
 )
 
 func TestMusicTags(t *testing.T) {

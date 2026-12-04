@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/snonux/player/internal/ffsafe"
-	"github.com/snonux/player/internal/mediatype"
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/probe"
+	"git.buetow.org/player/player-server/internal/ffsafe"
+	"git.buetow.org/player/player-server/internal/mediatype"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/probe"
 )
 
 // Generator creates a thumbnail for a given media file.

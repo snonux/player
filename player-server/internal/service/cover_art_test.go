@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snonux/player/internal/model"
-	"github.com/snonux/player/internal/thumb"
+	"git.buetow.org/player/player-server/internal/model"
+	"git.buetow.org/player/player-server/internal/thumb"
 )
 
 func addCoverMedia(t *testing.T, f readonlyFixture, rel string, typ model.MediaType, thumbnail string) (int64, string) {

@@ -15,9 +15,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/snonux/player/internal"
-	"github.com/snonux/player/internal/repository"
-	"github.com/snonux/player/internal/thumb"
+	"git.buetow.org/player/player-server/internal"
+	"git.buetow.org/player/player-server/internal/repository"
+	"git.buetow.org/player/player-server/internal/thumb"
 )
 
 // writePNG writes a small real image, which ffprobe and ffmpeg accept.
