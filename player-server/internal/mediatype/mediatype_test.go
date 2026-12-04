@@ -1,6 +1,9 @@
 package mediatype
 
 import (
+	"mime"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/snonux/player/internal/model"
@@ -129,45 +132,75 @@ func TestIsCoverImageExt(t *testing.T) {
 	}
 }
 
+// mimeCases pairs each file name with the hard-coded fallback MIME type
+// that MIMETypeForExt returns when the OS MIME database has no entry.
+// The runtime image (Alpine, no mailcap or shared-mime-info) always takes
+// the fallback path, so these values are what production serves.
+var mimeCases = []struct {
+	name     string
+	fallback string
+}{
+	{"movie.mp4", "video/mp4"},
+	{"movie.mpg", "video/mpeg"},
+	{"movie.MPEG", "video/mpeg"},
+	{"song.mkv", "video/x-matroska"},
+	{"song.avi", "video/x-msvideo"},
+	{"clip.mov", "video/quicktime"},
+	{"clip.wmv", "video/x-ms-wmv"},
+	{"clip.asf", "video/x-ms-asf"},
+	{"clip.flv", "video/x-flv"},
+	{"clip.webm", "video/webm"},
+	{"song.mp3", "audio/mpeg"},
+	{"song.flac", "audio/flac"},
+	{"song.wav", "audio/wav"},
+	{"song.aac", "audio/mp4"},
+	{"song.m4a", "audio/mp4"},
+	{"song.ogg", "audio/ogg"},
+	{"song.opus", "audio/ogg"},
+	{"song.m4b", "audio/x-m4b"},
+	{"song.wma", "audio/x-ms-wma"},
+	{"photo.jpg", "image/jpeg"},
+	{"photo.jpeg", "image/jpeg"},
+	{"photo.png", "image/png"},
+	{"photo.gif", "image/gif"},
+	{"photo.webp", "image/webp"},
+	{"photo.bmp", "image/bmp"},
+	{"photo.avif", "image/avif"},
+	{"photo.svg", "image/svg+xml"},
+	{"unknown.bin", "application/octet-stream"},
+}
+
+// TestMIMETypeForExt checks the lookup order: the OS MIME database wins and
+// the fallback applies only when it has no entry. The expected value is
+// derived from this host's database instead of pinned, because the answer
+// for mkv, webm, avi or aac differs between shared-mime-info releases
+// (video/matroska vs video/x-matroska, audio/webm vs video/webm, ...).
 func TestMIMETypeForExt(t *testing.T) {
-	cases := []struct {
-		name string
-		want string
-	}{
-		{"movie.mp4", "video/mp4"},
-		{"movie.mpg", "video/mpeg"},
-		{"movie.MPEG", "video/mpeg"},
-		{"song.mkv", "video/x-matroska"},
-		{"song.avi", "video/vnd.avi"},
-		{"clip.mov", "video/quicktime"},
-		{"clip.wmv", "video/x-ms-wmv"},
-		{"clip.flv", "video/x-flv"},
-		{"clip.webm", "audio/webm"},
-		{"song.mp3", "audio/mpeg"},
-		{"song.flac", "audio/flac"},
-		{"song.wav", "audio/wav"},
-		{"song.aac", "audio/aac"},
-		{"song.m4a", "audio/mp4"},
-		{"song.ogg", "audio/ogg"},
-		{"song.opus", "audio/ogg"},
-		{"song.m4b", "audio/x-m4b"},
-		{"song.wma", "audio/x-ms-wma"},
-		{"photo.jpg", "image/jpeg"},
-		{"photo.jpeg", "image/jpeg"},
-		{"photo.png", "image/png"},
-		{"photo.gif", "image/gif"},
-		{"photo.webp", "image/webp"},
-		{"photo.bmp", "image/bmp"},
-		{"photo.avif", "image/avif"},
-		{"photo.svg", "image/svg+xml"},
-		{"unknown.bin", "application/octet-stream"},
-	}
-	for _, c := range cases {
+	for _, c := range mimeCases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := MIMETypeForExt(c.name); got != c.want {
-				t.Errorf("MIMETypeForExt(%q) = %q, want %q", c.name, got, c.want)
+			want := c.fallback
+			if osType := mime.TypeByExtension(strings.ToLower(filepath.Ext(c.name))); osType != "" {
+				want = osType
+			}
+			if got := MIMETypeForExt(c.name); got != want {
+				t.Errorf("MIMETypeForExt(%q) = %q, want %q", c.name, got, want)
 			}
 		})
+	}
+}
+
+// TestMIMEFallback pins the hard-coded table independent of the host, since
+// it is what the runtime image serves.
+func TestMIMEFallback(t *testing.T) {
+	for _, c := range mimeCases {
+		ext := strings.ToLower(filepath.Ext(c.name))
+		got := fallbackVideoMIME(ext)
+		if got == "" {
+			got = fallbackAudioImageMIME(ext)
+		}
+		if got != c.fallback {
+			t.Errorf("fallback(%q) = %q, want %q", ext, got, c.fallback)
+		}
 	}
 }
 
