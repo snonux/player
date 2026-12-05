@@ -1,1 +1,1 @@
-Podcast support has been removed from the app. Music, audiobooks, video, radio and downloads work as before.
+Maintenance release to keep the app in step with the server. No changes in the app itself; the web player now shows the progress bar in fullscreen video when you move the mouse to the bottom.
