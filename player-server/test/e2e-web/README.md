@@ -404,6 +404,15 @@ paused and loaded-offline seek, plain/unavailable results and light/dark
 contrast at a narrow viewport in installed Chrome and Firefox. It does not
 replace the native Android journey.
 
+For fullscreen video chrome (the progress bar and frame preview appear only
+when the mouse reaches the bottom of the screen), start the standard testdata
+server below and run the focused journey in installed Chrome and Firefox:
+
+```sh
+npx --no-install playwright test -c playwright.fullscreen.config.ts \
+  --project=chrome --project=firefox
+```
+
 ## Prerequisites
 
 | Requirement | Version |

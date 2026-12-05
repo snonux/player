@@ -87,6 +87,10 @@ test('video hover previews future and past without seeking playback, preserving 
 
   await page.locator('#btn-fullscreen').click();
   await expect(page.locator('#player')).toHaveClass(/is-fullscreen/);
+  // Fullscreen hides the controls until the mouse reaches the bottom band.
+  const fullPlayer = (await page.locator('#player').boundingBox())!;
+  await page.mouse.move(fullPlayer.x + fullPlayer.width / 2, fullPlayer.y + fullPlayer.height - 4);
+  await expect(page.locator('#player')).toHaveClass(/fs-show-controls/);
   const fullTrack = (await track.boundingBox())!;
   await page.mouse.move(fullTrack.x + fullTrack.width * 0.95, fullTrack.y + fullTrack.height / 2);
   await expect(canvas).toBeVisible();

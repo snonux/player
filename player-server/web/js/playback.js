@@ -47,6 +47,7 @@ import {
 import { mediaErrorReason, mediaPlaybackUrl, waitForCompatStream } from './streamSource.js';
 import { toast } from './utils.js';
 import { initSeekPreview } from './seekPreview.js';
+import { bindFullscreenVideoChrome } from './fullscreen-chrome.js';
 import { initAudioVisuals } from './audioVisuals.js';
 import { initSleepTimer } from './sleep-timer.js';
 import { initPlaybackSpeed } from './playback-speed.js';
@@ -263,6 +264,9 @@ export function initPlayer(options = {}) {
     }
   });
   bindSeekTrack(e);
+  // Fullscreen video hides the controls; a mouse at the bottom, a tap or
+  // keyboard focus brings back the progress bar and its frame preview.
+  bindFullscreenVideoChrome(e.player);
   if (options.cast) bindCast(e);
   resetSeekPreview = initSeekPreview({
     track: e.track, player: e.player, video: e.video,

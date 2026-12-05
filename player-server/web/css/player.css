@@ -129,20 +129,24 @@
   max-height: 100%;
 }
 
-/* Video fullscreen: chrome stays off until the user reveals it briefly. */
+/* Video fullscreen: chrome stays off until the user reveals it: a mouse in
+   the bottom band, a tap, or keyboard focus (see js/fullscreen-chrome.js). */
 .player.is-fullscreen.has-video .controls {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 2;
+  /* Above the paused big-play overlay (5) so a revealed bar can be hovered
+     and clicked; below the seek preview frame (7). */
+  z-index: 6;
   opacity: 0;
   pointer-events: none;
   border-top: none;
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.72));
   transition: opacity 0.2s ease;
 }
-.player.is-fullscreen.has-video.fs-show-controls .controls {
+.player.is-fullscreen.has-video.fs-show-controls .controls,
+.player.is-fullscreen.has-video .controls:has(:focus-visible) {
   opacity: 1;
   pointer-events: auto;
 }

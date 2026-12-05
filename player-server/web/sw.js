@@ -1,4 +1,4 @@
-const CACHE = 'kiss-v108';
+const CACHE = 'kiss-v109';
 const ASSETS = [
   '/',
   '/index.html',
@@ -72,6 +72,7 @@ const ASSETS = [
   '/js/saved-lyrics.js',
   '/js/audioFormat.js',
   '/js/seekPreview.js',
+  '/js/fullscreen-chrome.js',
   '/js/playback-personal.js',
   '/js/bookmarks.js',
   '/js/modal-focus.js',
