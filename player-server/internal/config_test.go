@@ -516,7 +516,7 @@ func TestLoadConfig_PublicURL(t *testing.T) {
 			t.Fatalf("PUBLIC_URL=%q -> %+v, %v; want %q", raw, cfg, err, want)
 		}
 	}
-	for _, raw := range []string{"ftp://example.org", "example.org:8080", "http://", "http://user:pw@example.org", "http://example.org/?a=1", "http://example.org/#x", "/relative"} {
+	for _, raw := range []string{"ftp://example.org", "example.org:8080", "http://", "http://user:pw@example.org", "http://example.org/?a=1", "http://example.org/#x", "http://example.org/#", "/relative"} {
 		clearEnv()
 		setEnvPairs(t, []envPair{{"PUBLIC_URL", raw}})
 		if _, err := LoadConfig(); err == nil || !strings.Contains(err.Error(), "PUBLIC_URL") {

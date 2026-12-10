@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,12 +12,16 @@ import (
 	"git.buetow.org/player/player-server/internal/renderer"
 )
 
-// fakeRenderers records the SOAP actions a load sends, standing in for a
-// discovered LAN speaker.
+// fakeRenderers records the SOAP actions sent to a speaker, standing in for
+// a discovered LAN speaker. replies holds canned SOAP results per action;
+// failAction makes that action fail as an unreachable speaker would.
 type fakeRenderers struct {
-	commands []string
-	actions  []string
-	args     []map[string]string
+	commands   []string
+	actions    []string
+	args       []map[string]string
+	replies    map[string]map[string]string
+	failAction string
+	released   bool
 }
 
 func (f *fakeRenderers) Discover(context.Context) ([]renderer.Device, error) { return nil, nil }
@@ -23,11 +29,69 @@ func (f *fakeRenderers) Command(_ string, _ int64, _ string, _ int64, action str
 	f.commands = append(f.commands, action)
 	return nil
 }
-func (f *fakeRenderers) Release(string, int64) {}
+func (f *fakeRenderers) Release(string, int64) { f.released = true }
 func (f *fakeRenderers) Action(_ context.Context, _ string, _ int64, action string, args map[string]string) (map[string]string, error) {
 	f.actions = append(f.actions, action)
 	f.args = append(f.args, args)
+	if action == f.failAction {
+		return nil, errors.New("renderer unreachable")
+	}
+	if reply, ok := f.replies[action]; ok {
+		return reply, nil
+	}
 	return map[string]string{}, nil
+}
+
+// TestRendererTransportActions drives every non-load action through the
+// route with a fake speaker: the SOAP action and arguments sent, the
+// response, release on stop, and the 400/502 error paths.
+func TestRendererTransportActions(t *testing.T) {
+	status := map[string]map[string]string{
+		"GetPositionInfo":  {"RelTime": "00:01:02", "TrackDuration": "00:03:00"},
+		"GetTransportInfo": {"CurrentTransportState": "PLAYING"},
+	}
+	for _, tc := range []struct {
+		name, action, fail string
+		position           float64
+		wantCode           int
+		wantActions        string
+		wantBody           string
+		wantRelease        bool
+	}{
+		{name: "play", action: "play", wantCode: 200, wantActions: "Play", wantBody: `"ok":true`},
+		{name: "pause", action: "pause", wantCode: 200, wantActions: "Pause", wantBody: `"ok":true`},
+		{name: "stop", action: "stop", wantCode: 200, wantActions: "Stop", wantBody: `"ok":true`, wantRelease: true},
+		{name: "seek", action: "seek", position: 3661, wantCode: 200, wantActions: "Seek", wantBody: `"ok":true`},
+		{name: "status", action: "status", wantCode: 200, wantActions: "GetPositionInfo,GetTransportInfo", wantBody: `{"duration":180,"position":62,"state":"PLAYING"}`},
+		{name: "unknown action", action: "fetch", wantCode: 400, wantBody: "unknown renderer action"},
+		{name: "play fails", action: "play", fail: "Play", wantCode: 502, wantActions: "Play", wantBody: "Speaker unavailable"},
+		{name: "stop fails still releases", action: "stop", fail: "Stop", wantCode: 502, wantActions: "Stop", wantRelease: true},
+		{name: "status position fails", action: "status", fail: "GetPositionInfo", wantCode: 502, wantActions: "GetPositionInfo"},
+		{name: "status transport fails", action: "status", fail: "GetTransportInfo", wantCode: 502, wantActions: "GetPositionInfo,GetTransportInfo"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newCastTestEnv(t)
+			fake := &fakeRenderers{replies: status, failAction: tc.fail}
+			env.srv.renderers = fake
+			body := fmt.Sprintf(`{"session_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","revision":1,"device_id":"speaker","action":%q,"position":%v}`, tc.action, tc.position)
+			req := httptest.NewRequest(http.MethodPost, "/api/renderers/control", strings.NewReader(body))
+			req.AddCookie(env.cookie)
+			response := httptest.NewRecorder()
+			env.srv.ServeHTTP(response, req)
+			if response.Code != tc.wantCode || !strings.Contains(response.Body.String(), tc.wantBody) {
+				t.Fatalf("got %d %s, want %d containing %s", response.Code, response.Body.String(), tc.wantCode, tc.wantBody)
+			}
+			if got := strings.Join(fake.actions, ","); got != tc.wantActions {
+				t.Fatalf("actions = %q, want %q", got, tc.wantActions)
+			}
+			if fake.released != tc.wantRelease {
+				t.Fatalf("released = %v, want %v", fake.released, tc.wantRelease)
+			}
+			if tc.action == "seek" && fake.args[0]["Target"] != "01:01:01" {
+				t.Fatalf("seek args = %v", fake.args[0])
+			}
+		})
+	}
 }
 
 // rendererLoad posts a load of the cast test env's audio track (media 5)

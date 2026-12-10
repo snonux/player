@@ -319,8 +319,11 @@ func loadPublicURL(cfg *Config) error {
 		return nil
 	}
 	u, err := url.Parse(raw)
+	// "#" is checked on the raw text rather than u.Fragment: url.Parse
+	// leaves Fragment empty for a bare trailing "#", which would still end
+	// up in the joined stream URL.
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
-		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(raw, "#") {
+		u.User != nil || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") {
 		return fmt.Errorf("invalid PUBLIC_URL: %q is no http(s) base URL such as http://192.168.1.10:8080", raw)
 	}
 	cfg.PublicURL = strings.TrimRight(raw, "/")
