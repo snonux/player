@@ -75,6 +75,7 @@ class CastMediaStatus {
     this.duration,
     this.idleReason,
     this.volume,
+    this.stale = false,
   });
 
   static const initial = CastMediaStatus(
@@ -92,6 +93,11 @@ class CastMediaStatus {
   /// Receiver volume 0..1, when reported.
   final double? volume;
 
+  /// True when the server could not reach a server-mediated output (its
+  /// `stale` status flag, e.g. a jukebox mpv poll that failed): the rest of
+  /// this status is the last known state. Always false for Google Cast.
+  final bool stale;
+
   bool get finished =>
       playerState == CastPlayerState.idle && idleReason == 'FINISHED';
   bool get failed =>
@@ -103,6 +109,7 @@ class CastMediaStatus {
         duration: duration,
         idleReason: idleReason,
         volume: volume ?? this.volume,
+        stale: stale,
       );
 }
 

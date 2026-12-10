@@ -25,6 +25,10 @@ let lastStopResult = Promise.resolve(true);
 let lastStoppedDeviceID = null;
 let retainedStop = null;
 let stopPending = false;
+// stale mirrors the last status's `stale` flag: the server could not reach
+// the output (e.g. mpv for this server's speakers) and answered with the last
+// known state. Only changes are reported to deps.onRemoteStale.
+let stale = false;
 
 function isServerSpeakers(selected = device) {
   return selected?.id === SERVER_SPEAKERS_ID;
@@ -160,7 +164,7 @@ export async function rendererLoad(media, seconds = 0) {
   const load = ++revision;
   const pause = pauseRevision;
   const nextOccurrence = deps.getListeningOccurrence?.() || listeningOccurrenceID();
-  mediaId = media.id; position = seconds; needsLoad = false;
+  mediaId = media.id; position = seconds; needsLoad = false; stale = false;
   deps.pauseLocal?.();
   deps.onRemotePlaying?.(false);
   clearInterval(timer);
@@ -203,6 +207,7 @@ async function poll() {
     const status = await request('/control', { device_id: device.id, action: 'status' });
     if (generation !== revision) return;
     failures = 0;
+    setStale(!!status.stale);
     const previousPosition = position;
     position = status.position; duration = status.duration || duration;
     playing = status.state === 'PLAYING';
@@ -226,6 +231,14 @@ async function poll() {
       deps.onError?.('Connection to the speaker was lost. Use Play on to reconnect or return to this device.');
     }
   } finally { polling = false; }
+}
+
+// setStale reports a change of the output's stale flag; repeats are quiet so
+// the hint does not re-announce on every poll.
+function setStale(value) {
+  if (value === stale) return;
+  stale = value;
+  deps.onRemoteStale?.(value);
 }
 
 async function control(action, seconds) {

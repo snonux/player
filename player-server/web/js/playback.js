@@ -275,6 +275,18 @@ export function initPlayer(options = {}) {
   });
 }
 
+// castDeviceName is the output named in the "Playing on …" status line.
+let castDeviceName = '';
+
+// castStatusText is the player status line while casting. When the server
+// could not reach the output (stale status) a short hint follows the device
+// name in the same line, so nothing below it moves.
+export function castStatusText(device, stale) {
+  return stale
+    ? `Playing on ${device} · not responding, showing last known state`
+    : `Playing on ${device}`;
+}
+
 // bindCast wires the cast button (cast.js). While casting, the local element
 // stays paused and the transport controls show and steer the cast device.
 function bindCast(e) {
@@ -306,8 +318,10 @@ function bindCast(e) {
       playbackSpeed?.setCasting(true);
       audioVisuals?.setCasting(true);
       updateUI(true);
-      setPlayerStatus(`Playing on ${device}`);
+      castDeviceName = device;
+      setPlayerStatus(castStatusText(device, false));
     },
+    onRemoteStale: (stale) => setPlayerStatus(castStatusText(castDeviceName, stale)),
     onCastEnded: (mediaId, seconds) => {
       playbackSpeed?.setCasting(false);
       audioVisuals?.setCasting(false);

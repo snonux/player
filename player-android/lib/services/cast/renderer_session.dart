@@ -231,6 +231,9 @@ class RendererSession implements RemotePlaybackSession {
                         DateTime.now().difference(_loadedAt).inSeconds > 15)
                 ? 'ERROR'
                 : null),
+        // The server answered from its last known state because it could
+        // not reach the output (jukebox mpv poll failed); absent = fresh.
+        stale: data['stale'] == true,
       );
       _updates.add(_status);
     } catch (_) {

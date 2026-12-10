@@ -167,6 +167,37 @@ class _PickerNote extends StatelessWidget {
       );
 }
 
+/// Quiet note under the device name while the server cannot reach a
+/// server-mediated output and shows its last known state. Its line is
+/// reserved while hidden so the controls below do not jump when it toggles;
+/// only renderers (DLNA, server speakers) get the slot, as Google Cast is
+/// never stale. Announced politely as a live region when it appears.
+class _StaleHint extends StatelessWidget {
+  const _StaleHint({required this.stale});
+
+  final bool stale;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Visibility(
+          visible: stale,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: Semantics(
+            key: const Key('cast_stale_hint'),
+            liveRegion: true,
+            child: const Text(
+              'Not responding · showing last known state',
+              style: TextStyle(color: Colors.white70, fontSize: 13),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      );
+}
+
 /// Remote controls shown in place of the local player while the current
 /// item plays on a cast device. Disconnect stays on the app-bar [CastButton]
 /// (and the screen hamburger); the renderer queue uses [MusicQueueButton].
@@ -238,6 +269,7 @@ class _CastPlaybackViewState extends ConsumerState<CastPlaybackView> {
               style: const TextStyle(color: Colors.white, fontSize: 18),
               textAlign: TextAlign.center,
             ),
+            if (cast.device.isRenderer) _StaleHint(stale: status.stale),
             if (status.playerState == CastPlayerState.buffering) ...[
               const SizedBox(height: 12),
               const SizedBox(

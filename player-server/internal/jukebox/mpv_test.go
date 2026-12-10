@@ -229,6 +229,52 @@ func TestMPV_DevicesTimeoutKeepsProcess(t *testing.T) {
 	}
 }
 
+// ow4: an idle jukebox recovers without a control command. Fewer than
+// mpvMaxPollFailures failed polls in a row leave the process alone; the
+// last of them drops it, so the next poll starts a fresh mpv.
+func TestMPV_RepeatedPollFailuresRestartProcess(t *testing.T) {
+	m, pids := fakeMPV(t)
+	ctx := context.Background()
+	if err := m.Play(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill((*pids)[0], syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	for i := 1; i <= mpvMaxPollFailures; i++ {
+		if _, err := m.Status(ctx); err == nil {
+			t.Fatalf("poll %d of a dead mpv: want an error, got nil", i)
+		}
+		if len(*pids) != 1 {
+			t.Fatalf("poll %d restarted mpv early: pids=%v", i, *pids)
+		}
+	}
+	if _, err := m.Status(ctx); err != nil {
+		t.Fatalf("poll after %d failures: %v", mpvMaxPollFailures, err)
+	}
+	if len(*pids) != 2 {
+		t.Fatalf("mpv started %d times, want 2", len(*pids))
+	}
+}
+
+// ow4: only failures in a row count; a poll that gets an answer clears the
+// tally, so scattered blips never add up to a restart.
+func TestMPV_SuccessfulPollClearsFailureCount(t *testing.T) {
+	m, _ := fakeMPV(t)
+	ctx := context.Background()
+	if err := m.Play(ctx); err != nil {
+		t.Fatal(err)
+	}
+	m.pollFailures = mpvMaxPollFailures - 1
+	if _, err := m.Status(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if m.pollFailures != 0 {
+		t.Fatalf("pollFailures = %d after a good poll, want 0", m.pollFailures)
+	}
+}
+
 // 9w4 negative: a poll of a really dead mpv fails without restarting it,
 // and the next control command still restarts it (v44).
 func TestMPV_PollOfDeadProcessLeavesRestartToControl(t *testing.T) {

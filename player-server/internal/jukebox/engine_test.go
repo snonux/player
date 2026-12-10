@@ -297,6 +297,33 @@ func TestEngine_FailedPollKeepsLastKnownState(t *testing.T) {
 	}
 }
 
+// ow4: a failed poll keeps the last device list a successful poll returned
+// instead of answering "devices": null, so the output picker stays usable.
+func TestEngine_FailedPollKeepsLastKnownDevices(t *testing.T) {
+	fake := &flakyAdapter{FakeAdapter: jukebox.NewFake()}
+	e := jukebox.New(jukebox.Options{Enabled: true, Adapter: fake})
+	ctx := context.Background()
+	fake.failDevices = true
+	st, err := e.Snapshot(ctx, true)
+	if err != nil || !st.Stale || st.Devices == nil || len(st.Devices) != 0 {
+		t.Fatalf("failure before any device poll: devices %#v stale=%v err=%v, want empty list", st.Devices, st.Stale, err)
+	}
+	if st, err = e.Snapshot(ctx, true); err != nil || len(st.Devices) != 2 {
+		t.Fatalf("healthy poll: %+v %v", st, err)
+	}
+	for _, fail := range []string{"status", "devices"} {
+		fake.failStatus = fail == "status"
+		fake.failDevices = fail == "devices"
+		st, err := e.Snapshot(ctx, true)
+		if err != nil || !st.Stale {
+			t.Fatalf("%s failure: %+v %v", fail, st, err)
+		}
+		if len(st.Devices) != 2 || st.Devices[1].ID != "hdmi" {
+			t.Fatalf("%s failure: devices %#v, want the last known list", fail, st.Devices)
+		}
+	}
+}
+
 func TestEngine_NilEngine(t *testing.T) {
 	var e *jukebox.Engine
 	if e.Enabled() {
