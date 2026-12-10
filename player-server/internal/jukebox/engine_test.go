@@ -3,8 +3,10 @@ package jukebox_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"git.buetow.org/player/player-server/internal/jukebox"
@@ -321,6 +323,112 @@ func TestEngine_FailedPollKeepsLastKnownDevices(t *testing.T) {
 		if len(st.Devices) != 2 || st.Devices[1].ID != "hdmi" {
 			t.Fatalf("%s failure: devices %#v, want the last known list", fail, st.Devices)
 		}
+	}
+}
+
+// newLoadedEngine returns an engine whose fake adapter is playing track 2 of
+// the queue [1 2 3], loaded at position 40, and the command that loaded it.
+func newLoadedEngine(t *testing.T) (*jukebox.Engine, *jukebox.FakeAdapter, jukebox.Command) {
+	t.Helper()
+	root := t.TempDir()
+	fake := jukebox.NewFake()
+	e := jukebox.New(jukebox.Options{
+		Enabled: true, Adapter: fake, MediaRoot: root,
+		Resolve: func(_ context.Context, mediaID, _ int64) (string, float64, error) {
+			return filepath.Join(root, fmt.Sprintf("%d.mp3", mediaID)), 180, nil
+		},
+	})
+	cmd := jukebox.Command{
+		UserID: 1, IsAdmin: true, SessionID: "0123456789abcdef0123456789abcdef",
+		Revision: 1, Action: "load", MediaIDs: []int64{1, 2, 3}, Index: 1, Position: 40,
+	}
+	if _, err := e.Control(context.Background(), cmd); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	return e, fake, jukebox.Command{UserID: 1, IsAdmin: true, SessionID: cmd.SessionID, Revision: 1}
+}
+
+// vw4: mpv restarted and came back idle while the engine still holds a
+// queue. Status must say STOPPED (not PAUSED), and Play must load the
+// current queue track again instead of unpausing an empty mpv.
+func TestEngine_IdleOutputWithQueue(t *testing.T) {
+	e, fake, base := newLoadedEngine(t)
+	ctx := context.Background()
+	fake.Unload()
+	st, err := e.Snapshot(ctx, true)
+	if err != nil || st.State != "STOPPED" || st.Position != 0 || st.Index != 1 {
+		t.Fatalf("snapshot of an idle output: %+v %v, want STOPPED at 0, index 1", st, err)
+	}
+	loads := len(fake.Loads)
+	play := base
+	play.Action = "play"
+	st, err = e.Control(ctx, play)
+	if err != nil {
+		t.Fatalf("play: %v", err)
+	}
+	if len(fake.Loads) != loads+1 || !strings.HasSuffix(fake.Loads[loads], "2.mp3") {
+		t.Fatalf("play on an idle output: loads %v, want the current track 2 reloaded", fake.Loads)
+	}
+	if st.State != "PLAYING" || st.Index != 1 || !slices.Equal(st.Queue, []int64{1, 2, 3}) {
+		t.Fatalf("status after play: %+v, want PLAYING track index 1", st)
+	}
+}
+
+// vw4: mpv can restart idle between polls (after a failed command); Play
+// asks the output and reloads even when no poll has seen it idle yet.
+func TestEngine_PlayReloadsIdleOutputWithoutPoll(t *testing.T) {
+	e, fake, base := newLoadedEngine(t)
+	fake.Unload()
+	play := base
+	play.Action = "play"
+	st, err := e.Control(context.Background(), play)
+	if err != nil || st.State != "PLAYING" || len(fake.Loads) != 2 {
+		t.Fatalf("play on an unpolled idle output: %+v %v loads=%v, want a reload", st, err, fake.Loads)
+	}
+}
+
+// vw4: the "stop" action leaves the queue but unloads mpv; Play afterwards
+// starts the current track again from the beginning.
+func TestEngine_PlayAfterStopReloads(t *testing.T) {
+	e, fake, base := newLoadedEngine(t)
+	ctx := context.Background()
+	stop := base
+	stop.Action, stop.Revision = "stop", 2
+	if _, err := e.Control(ctx, stop); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	if st, err := e.Snapshot(ctx, true); err != nil || st.State != "STOPPED" {
+		t.Fatalf("snapshot after stop: %+v %v, want STOPPED", st, err)
+	}
+	play := base
+	play.Action, play.Revision = "play", 3
+	st, err := e.Control(ctx, play)
+	if err != nil || st.State != "PLAYING" || st.Position != 0 || len(fake.Loads) != 2 {
+		t.Fatalf("play after stop: %+v %v loads=%v, want track reloaded at 0", st, err, fake.Loads)
+	}
+}
+
+// vw4 negative: pause and play of a loaded file only pause and unpause it;
+// nothing is loaded again and the paused state still reads PAUSED.
+func TestEngine_PauseResumeLoadedFile(t *testing.T) {
+	e, fake, base := newLoadedEngine(t)
+	ctx := context.Background()
+	pause := base
+	pause.Action = "pause"
+	if _, err := e.Control(ctx, pause); err != nil {
+		t.Fatalf("pause: %v", err)
+	}
+	if st, err := e.Snapshot(ctx, true); err != nil || st.State != "PAUSED" || st.Position != 40 {
+		t.Fatalf("snapshot while paused: %+v %v, want PAUSED at 40", st, err)
+	}
+	play := base
+	play.Action = "play"
+	st, err := e.Control(ctx, play)
+	if err != nil || st.State != "PLAYING" || st.Position != 40 {
+		t.Fatalf("resume: %+v %v, want PLAYING at 40", st, err)
+	}
+	if len(fake.Loads) != 1 || fake.Commands[len(fake.Commands)-1] != "play" {
+		t.Fatalf("resume of a loaded file: loads %v commands %v, want a plain play", fake.Loads, fake.Commands)
 	}
 }
 

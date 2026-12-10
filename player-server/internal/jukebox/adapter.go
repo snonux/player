@@ -36,4 +36,9 @@ type State struct {
 	Playing  bool
 	Position float64
 	Duration float64
+	// Idle is true when the output has no file loaded at all (mpv
+	// idle-active), e.g. after a restart or once a track has ended. Playing,
+	// Position and Duration are then zero, and unpausing plays nothing: the
+	// Engine has to load its current queue track again (vw4).
+	Idle bool
 }

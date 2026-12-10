@@ -97,10 +97,14 @@ func (f *FakeAdapter) SetDevice(_ context.Context, deviceID string) error {
 	return nil
 }
 
-// Status implements Adapter.
+// Status implements Adapter. Like mpv, the fake is idle while nothing is
+// loaded (before the first Load, after Stop or Unload), whatever Play did.
 func (f *FakeAdapter) Status(context.Context) (State, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.path == "" {
+		return State{Idle: true}, nil
+	}
 	return State{Playing: f.playing, Position: f.position, Duration: f.duration}, nil
 }
 
@@ -120,6 +124,16 @@ func (f *FakeAdapter) Close(context.Context) error {
 	defer f.mu.Unlock()
 	f.closed = true
 	return nil
+}
+
+// Unload drops the loaded file without a command, like an mpv that was
+// restarted and came back idle.
+func (f *FakeAdapter) Unload() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.path = ""
+	f.playing = false
+	f.position = 0
 }
 
 // SetDuration sets the reported duration for subsequent Status calls.

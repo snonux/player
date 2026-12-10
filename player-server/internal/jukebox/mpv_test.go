@@ -314,16 +314,16 @@ func TestMPV_SuccessfulPollClearsFailureCount(t *testing.T) {
 }
 
 // rw4: a freshly (re)started mpv with no file loaded answers pause=false.
-// Status must not take that for playback: idle-active=true means stopped,
-// with no position or duration.
+// Status must not take that for playback: idle-active=true means stopped
+// and idle (nothing loaded), with no position or duration.
 func TestMPV_StatusIdleIsNotPlaying(t *testing.T) {
 	m, _ := fakeMPVIdle(t)
 	st, err := m.Status(context.Background())
 	if err != nil {
 		t.Fatalf("status of an idle mpv: %v", err)
 	}
-	if st != (State{}) {
-		t.Fatalf("status of an idle mpv = %+v, want stopped (zero State)", st)
+	if st != (State{Idle: true}) {
+		t.Fatalf("status of an idle mpv = %+v, want stopped and idle", st)
 	}
 }
 
