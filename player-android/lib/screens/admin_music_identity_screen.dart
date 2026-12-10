@@ -118,6 +118,42 @@ class _AdminMusicIdentityScreenState
     );
   }
 
+  /// Merge action for one candidate. A candidate the server reports missing
+  /// or in Trash gets a plain note instead of a button, as on the web admin:
+  /// merging it would adopt a file the admin cannot see, and labeling the
+  /// button with another file's path is the mistake this guards against.
+  Widget _candidateAction(MusicIdentityConflict conflict,
+      MusicIdentityCandidate candidate, int index, bool busy) {
+    final id = candidate.mediaId;
+    if (candidate.isMissing) {
+      return ConstrainedBox(
+        key: Key('admin_identity_missing_${conflict.id}_$id'),
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          widthFactor: 1,
+          child: Text('Candidate ${index + 1} (#$id) is missing or in Trash'),
+        ),
+      );
+    }
+    // The visible "Merge → <path>" text is the button's accessible name;
+    // FilledButton keeps the 48dp Material tap target.
+    return FilledButton(
+      key: Key('admin_identity_merge_${conflict.id}_$id'),
+      onPressed: busy
+          ? null
+          : () => _resolve(
+                conflict: conflict,
+                action: 'merge',
+                candidateMediaId: id,
+              ),
+      child: Text(
+        'Merge → ${candidate.label}',
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+
   Widget _buildBody(BuildContext context) {
     if (_isLoading && _conflicts == null) {
       return const Center(
@@ -143,9 +179,9 @@ class _AdminMusicIdentityScreenState
                 final title = conflict.missingPath.isNotEmpty
                     ? conflict.missingPath
                     : '#${conflict.missingMediaId}';
-                final candidates = conflict.candidatePaths.isNotEmpty
-                    ? conflict.candidatePaths.join(', ')
-                    : 'unknown path';
+                final candidates = conflict.candidates
+                    .map((c) => c.isMissing ? '${c.label} (missing)' : c.label)
+                    .join(', ');
                 return ExpansionTile(
                   key: Key('admin_identity_tile_${conflict.id}'),
                   title:
@@ -157,7 +193,7 @@ class _AdminMusicIdentityScreenState
                   children: [
                     SelectableText(title),
                     Text(
-                      'Candidates: $candidates',
+                      'Candidates: ${candidates.isEmpty ? 'unknown path' : candidates}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     if (conflict.reason.isNotEmpty) ...[
@@ -182,25 +218,8 @@ class _AdminMusicIdentityScreenState
                                   ),
                           child: const Text('Keep separate'),
                         ),
-                        for (var i = 0;
-                            i < conflict.candidateMediaIds.length;
-                            i++)
-                          FilledButton(
-                            key: Key(
-                                'admin_identity_merge_${conflict.id}_${conflict.candidateMediaIds[i]}'),
-                            onPressed: busy
-                                ? null
-                                : () => _resolve(
-                                      conflict: conflict,
-                                      action: 'merge',
-                                      candidateMediaId:
-                                          conflict.candidateMediaIds[i],
-                                    ),
-                            child: Text(
-                              'Merge → ${i < conflict.candidatePaths.length ? conflict.candidatePaths[i] : conflict.candidateMediaIds[i]}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
+                        for (final (i, c) in conflict.candidates.indexed)
+                          _candidateAction(conflict, c, i, busy),
                       ],
                     ),
                   ],

@@ -28,6 +28,21 @@ class MusicIdentityConflict {
     this.resolution = '',
   });
 
+  /// Candidate ids paired with their paths, mirroring the web admin's
+  /// identityCandidates. Paths pair by index only when there is exactly one
+  /// per id; an older server skipped missing rows, so a list of another
+  /// length leaves every path unknown (null) instead of mislabeling ids.
+  List<MusicIdentityCandidate> get candidates {
+    final paired = candidatePaths.length == candidateMediaIds.length;
+    return [
+      for (var i = 0; i < candidateMediaIds.length; i++)
+        MusicIdentityCandidate(
+          mediaId: candidateMediaIds[i],
+          path: paired ? candidatePaths[i] : null,
+        ),
+    ];
+  }
+
   factory MusicIdentityConflict.fromJson(Map<String, dynamic> json) {
     final rawIds = json['candidate_media_ids'];
     return MusicIdentityConflict(
@@ -36,9 +51,11 @@ class MusicIdentityConflict {
       missingMediaId: json['missing_media_id'] as int? ?? 0,
       candidateMediaIds: _parseCandidateIds(rawIds),
       missingPath: json['missing_path'] as String? ?? '',
+      // Keep empty slots: the server sends one path per candidate id and an
+      // empty string marks a candidate that is gone or in Trash. Dropping
+      // them would shift later paths onto the wrong ids.
       candidatePaths: (json['candidate_paths'] as List?)
               ?.map((e) => e?.toString() ?? '')
-              .where((s) => s.isNotEmpty)
               .toList() ??
           const [],
       reason: json['reason'] as String? ?? '',
@@ -81,4 +98,22 @@ class MusicIdentityConflict {
         'resolved_at': dateTimeToJson(resolvedAt),
         'resolution': resolution,
       };
+}
+
+/// One merge candidate of a [MusicIdentityConflict].
+class MusicIdentityCandidate {
+  final int mediaId;
+
+  /// The candidate's path; empty when the server reports the row gone or in
+  /// Trash, null when the path is unknown (path and id counts differ).
+  final String? path;
+
+  const MusicIdentityCandidate({required this.mediaId, this.path});
+
+  /// True when the server reported this candidate missing or trashed.
+  bool get isMissing => path != null && path!.isEmpty;
+
+  /// Short label: the path when known, otherwise "#id".
+  String get label =>
+      path != null && path!.isNotEmpty ? path! : '#$mediaId';
 }
