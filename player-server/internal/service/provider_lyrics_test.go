@@ -6,8 +6,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"git.buetow.org/player/player-server/internal/model"
 )
@@ -140,5 +142,63 @@ func TestProviderLyrics_SavedLyricsServedWhileFetchRuns(t *testing.T) {
 	got, err := svc.GetLyrics(ctx, id, f.admin)
 	if err != nil || got.ProviderState != "ready" || len(got.Lines) != 1 || got.Lines[0].Text != "saved" {
 		t.Fatalf("read during a fetch: %+v %v", got, err)
+	}
+}
+
+// statInfo wraps a FileInfo with a replacement Sys() value.
+type statInfo struct {
+	os.FileInfo
+	sys any
+}
+
+func (i statInfo) Sys() any { return i.sys }
+
+// 7w4: the identity memo key ignores atime (every read may advance it), but a
+// different mtime, inode, or ctime still changes it. os.Chtimes cannot move
+// atime alone (it bumps ctime), so the atime-only case edits a copy of the
+// real stat structure instead.
+func TestProviderLyricsIdentityStampIgnoresAtime(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "song.mp3")
+	if err := os.WriteFile(path, []byte("audio"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sys := reflect.ValueOf(info.Sys())
+	if sys.Kind() != reflect.Pointer || sys.IsNil() {
+		t.Skip("no stat structure on this OS")
+	}
+	stamp := func(edit func(reflect.Value)) string {
+		copied := reflect.New(sys.Elem().Type())
+		copied.Elem().Set(sys.Elem())
+		if edit != nil {
+			edit(copied.Elem())
+		}
+		return identityStamp(path, statInfo{info, copied.Interface()}, []byte("tags"), "http://fixture/lookup")
+	}
+	bump := func(names ...string) func(reflect.Value) {
+		return func(v reflect.Value) {
+			for _, name := range names {
+				if field := v.FieldByName(name); field.IsValid() {
+					field.Set(reflect.Zero(field.Type()))
+				}
+			}
+		}
+	}
+	base := stamp(nil)
+	if stamp(bump("Atim", "Atimespec", "Atime", "Atimensec")) != base {
+		t.Fatal("atime change altered the memo key")
+	}
+	if stamp(bump("Ino")) == base || stamp(bump("Ctim", "Ctimespec", "Ctime", "Ctimensec")) == base {
+		t.Fatal("inode or ctime change kept the memo key")
+	}
+	later := time.Now().Add(2 * time.Hour)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if moved, _ := os.Stat(path); identityStamp(path, moved, []byte("tags"), "http://fixture/lookup") == base {
+		t.Fatal("mtime change kept the memo key")
 	}
 }

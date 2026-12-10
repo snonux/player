@@ -270,7 +270,7 @@ func (p *ProviderLyrics) contentIdentity(ctx context.Context, root string, media
 		return "", fmt.Errorf("unavailable source")
 	}
 	tags, _ := json.Marshal(media.Music)
-	stamp := fmt.Sprintf("%s:%d:%v:%s:%s", path, before.Size(), before.Sys(), tags, p.endpoint)
+	stamp := identityStamp(path, before, tags, p.endpoint)
 	p.memoMu.Lock()
 	cached := p.memo[stamp]
 	p.memoMu.Unlock()
@@ -312,9 +312,37 @@ func (p *ProviderLyrics) contentIdentity(ctx context.Context, root string, media
 	if len(p.memo) >= 128 {
 		clear(p.memo)
 	}
-	p.memo[fmt.Sprintf("%s:%d:%v:%s:%s", path, after.Size(), after.Sys(), tags, p.endpoint)] = identity
+	p.memo[identityStamp(path, after, tags, p.endpoint)] = identity
 	p.memoMu.Unlock()
 	return identity, nil
+}
+
+// identityStamp keys the identity memo: path, size, mtime, inode identity
+// (device and inode), ctime, tags, and endpoint. It must leave out atime: every
+// open for reading may advance it, so a key including it (as the whole
+// Stat_t once did) missed on the next read, which then needed the gate and
+// reported "busy" while another fetch ran. ctime stays in, so an in-place
+// edit that restores mtime still misses the memo.
+func identityStamp(path string, info os.FileInfo, tags []byte, endpoint string) string {
+	return fmt.Sprintf("%s:%d:%d:%s:%s:%s", path, info.Size(), info.ModTime().UnixNano(),
+		statFields(info, "Dev", "Ino", "Ctim", "Ctimespec", "Ctime", "Ctimensec"), tags, endpoint)
+}
+
+// statFields formats the named fields of info.Sys() that exist on this OS
+// (field names differ by platform); missing fields are skipped.
+func statFields(info os.FileInfo, names ...string) string {
+	v := reflect.ValueOf(info.Sys())
+	if v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
+		return ""
+	}
+	v = v.Elem()
+	out := ""
+	for _, name := range names {
+		if field := v.FieldByName(name); field.IsValid() {
+			out += fmt.Sprintf("%s=%v;", name, field.Interface())
+		}
+	}
+	return out
 }
 
 // Ignore atime (our read may update it), but detect in-place edits restoring
