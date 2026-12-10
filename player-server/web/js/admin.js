@@ -481,23 +481,44 @@ async function refreshIdentityConflicts() {
   }
 }
 
-function renderIdentityConflicts(list) {
-  const el = document.getElementById('admin-identity-conflicts');
-  if (!el) return;
-  if (!Array.isArray(list) || !list.length) {
-    el.innerHTML = '';
-    return;
+// identityCandidates pairs each candidate media id with its path. The server
+// sends one path per id, empty when that row is gone or in Trash. A path list
+// of another length (older servers skipped missing rows) cannot be paired by
+// index, so every path is then unknown (null) rather than shifted onto the
+// wrong id.
+export function identityCandidates(c) {
+  let ids;
+  try { ids = JSON.parse(c.candidate_media_ids || '[]'); } catch { ids = []; }
+  if (!Array.isArray(ids)) ids = [];
+  const paths = Array.isArray(c.candidate_paths) && c.candidate_paths.length === ids.length
+    ? c.candidate_paths : null;
+  return ids.map((id, i) => ({ id, path: paths ? (paths[i] || '') : null }));
+}
+
+// identityMergeHtml renders the merge action for one candidate. A candidate
+// known to be missing or trashed gets a plain note instead of a button: merging
+// it would adopt a file the admin cannot see, and labeling it with another
+// file's path is exactly the mistake this guards against.
+function identityMergeHtml(c, cand, i) {
+  const id = escapeHtml(String(cand.id));
+  if (cand.path === '') {
+    return `<span class="text-muted text-75">Candidate ${i + 1} (#${id}) is missing or in Trash</span>`;
   }
-  el.innerHTML = `<ul class="admin-list">${list.map((c) => {
-    const paths = (c.candidate_paths || []).map((p) => escapeHtml(p)).join(', ') || 'unknown path';
-    const ids = (() => {
-      try { return JSON.parse(c.candidate_media_ids || '[]'); } catch { return []; }
-    })();
-    const mergeBtns = ids.map((id, i) =>
-      `<button type="button" class="btn btn-primary btn-sm" data-identity-merge data-conflict="${c.id}" data-candidate="${id}"
-        aria-label="Merge into older song using candidate ${i + 1}">Merge → ${escapeHtml((c.candidate_paths || [])[i] || String(id))}</button>`
-    ).join(' ');
-    return `<li>
+  const label = escapeHtml(cand.path || `#${cand.id}`);
+  return `<button type="button" class="btn btn-primary btn-sm" data-identity-merge data-conflict="${c.id}" data-candidate="${id}"
+    aria-label="Merge ${label} into older song">Merge → ${label}</button>`;
+}
+
+// identityConflictHtml renders one conflict row with its Keep separate and
+// per-candidate merge actions.
+export function identityConflictHtml(c) {
+  const cands = identityCandidates(c);
+  const paths = cands.map((k) => {
+    if (k.path) return escapeHtml(k.path);
+    return `#${escapeHtml(String(k.id))}${k.path === '' ? ' (missing)' : ''}`;
+  }).join(', ') || 'unknown path';
+  const mergeBtns = cands.map((k, i) => identityMergeHtml(c, k, i)).join(' ');
+  return `<li>
       <span>
         <strong>${escapeHtml(c.missing_path || ('#' + c.missing_media_id))}</strong>
         <br><span class="text-muted text-75">Candidates: ${paths}</span>
@@ -508,7 +529,16 @@ function renderIdentityConflicts(list) {
         ${mergeBtns}
       </span>
     </li>`;
-  }).join('')}</ul>`;
+}
+
+function renderIdentityConflicts(list) {
+  const el = document.getElementById('admin-identity-conflicts');
+  if (!el) return;
+  if (!Array.isArray(list) || !list.length) {
+    el.innerHTML = '';
+    return;
+  }
+  el.innerHTML = `<ul class="admin-list">${list.map(identityConflictHtml).join('')}</ul>`;
 
   el.querySelectorAll('[data-identity-keep]').forEach((b) => {
     b.addEventListener('click', async () => {
