@@ -148,12 +148,26 @@ func (m *MPV) SetDevice(ctx context.Context, deviceID string) error {
 	return m.command(ctx, "set_property", "audio-device", deviceID)
 }
 
-// Status implements Adapter. mpv answering "property unavailable" (idle,
-// no file loaded) reads as zero. An I/O error ends the poll at once and is
-// returned, without issuing the remaining reads: a zeroed State would be
-// taken for an idle player, and each further read could wait out another
-// mpvIPCTimeout while Engine holds its lock.
+// Status implements Adapter. An idle mpv (no file loaded, idle-active true)
+// is stopped: it still answers pause=false, so without this check a freshly
+// (re)started mpv read as playing (rw4). idle-active is read first because
+// it is the one property that means "nothing loaded"; core-idle is also
+// true while paused, and path being unavailable needs a refusal to be told
+// apart from a property mpv does not know. An mpv too old to know
+// idle-active refuses it, which reads as not idle (the previous behaviour).
+// Other refusals ("property unavailable" for time-pos/duration) read as
+// zero. An I/O error ends the poll at once and is returned, without issuing
+// the remaining reads: a zeroed State would be taken for an idle player,
+// and each further read could wait out another mpvIPCTimeout while Engine
+// holds its lock.
 func (m *MPV) Status(ctx context.Context) (State, error) {
+	idle, err := m.getProperty(ctx, "idle-active")
+	if err != nil && !isReplyError(err) {
+		return State{}, err
+	}
+	if b, ok := idle.(bool); ok && b {
+		return State{}, nil
+	}
 	var vals [3]any
 	for i, name := range []string{"pause", "time-pos", "duration"} {
 		v, err := m.getProperty(ctx, name)
@@ -256,10 +270,19 @@ func (m *MPV) request(ctx context.Context, command []any, resetOnIOError bool) (
 		return nil, err
 	}
 	data, err := m.readReplyLocked(id, resetOnIOError)
-	if !resetOnIOError {
+	if !resetOnIOError || isAnswer(err) {
+		// A poll is tallied; an answered control command also proves mpv
+		// alive and clears the tally (rw4), so poll-fail, poll-fail, a good
+		// Play, then one more blip does not restart mpv. A control command's
+		// I/O error has already reset mpv, which clears the tally itself.
 		m.notePollLocked(err)
 	}
 	return data, err
+}
+
+// isAnswer reports whether err (nil or a replyError) means mpv replied.
+func isAnswer(err error) bool {
+	return err == nil || isReplyError(err)
 }
 
 // notePollLocked tracks consecutive poll I/O failures. An answer from mpv,
@@ -268,7 +291,7 @@ func (m *MPV) request(ctx context.Context, command []any, resetOnIOError bool) (
 // command does, so the next request starts a fresh mpv. The caller holds
 // m.mu.
 func (m *MPV) notePollLocked(err error) {
-	if err == nil || isReplyError(err) {
+	if isAnswer(err) {
 		m.pollFailures = 0
 		return
 	}
