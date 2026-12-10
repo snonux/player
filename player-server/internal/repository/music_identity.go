@@ -85,15 +85,37 @@ func (s *SQLite) ListMusicIdentityConflicts(ctx context.Context) ([]model.MusicI
 		return nil, err
 	}
 	for i := range out {
-		var ids []int64
-		_ = json.Unmarshal([]byte(out[i].CandidateMediaIDs), &ids)
-		for _, id := range ids {
-			if m, err := s.GetMediaByID(ctx, id); err == nil && m != nil {
-				out[i].CandidatePaths = append(out[i].CandidatePaths, m.RelPath)
-			}
+		paths, err := s.identityCandidatePaths(ctx, out[i].CandidateMediaIDs)
+		if err != nil {
+			return nil, fmt.Errorf("identity conflict %d: %w", out[i].ID, err)
 		}
+		out[i].CandidatePaths = paths
 	}
 	return out, nil
+}
+
+// identityCandidatePaths returns one path per candidate id, in id order.
+// Clients pair candidate_paths with candidate_media_ids by index, so a
+// candidate whose row is gone or trashed keeps an empty slot instead of being
+// skipped: skipping shifted the next file's path onto the trashed id's merge
+// button. Lookup errors other than "not found" are returned, not hidden.
+// Malformed id JSON yields no paths, matching the empty id list clients parse.
+func (s *SQLite) identityCandidatePaths(ctx context.Context, idsJSON string) ([]string, error) {
+	var ids []int64
+	if err := json.Unmarshal([]byte(idsJSON), &ids); err != nil {
+		return nil, nil
+	}
+	paths := make([]string, len(ids))
+	for i, id := range ids {
+		m, err := s.GetMediaByID(ctx, id) // nil, nil when missing or soft-deleted
+		if err != nil {
+			return nil, fmt.Errorf("candidate media %d: %w", id, err)
+		}
+		if m != nil {
+			paths[i] = m.RelPath
+		}
+	}
+	return paths, nil
 }
 
 // GetMusicIdentityConflict returns one conflict by id (resolved or not).
