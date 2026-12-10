@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -84,6 +85,60 @@ func TestPlaylistImportRoutes(t *testing.T) {
 		if w.Code != 400 || strings.Contains(w.Body.String(), root) {
 			t.Fatalf("unsafe source %d %s", w.Code, w.Body)
 		}
+	}
+}
+
+// ew4: a path present in two readable libraries answers 409 with a message
+// the clients show as is; library_id (accepted by the strict decoder) picks one.
+func TestPlaylistImportAmbiguousLibrary(t *testing.T) {
+	store, err := repository.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.Background()
+	clk := &clock.MockClock{T: time.Now().UTC()}
+	rootA, rootB := t.TempDir(), t.TempDir()
+	libA, err := store.EnsureDefaultMusicLibrary(ctx, rootA, clk.T)
+	must(err)
+	libB, err := store.CreateMusicLibrary(ctx, &model.MusicLibrary{Name: "B", RootPath: rootB, CreatedAt: clk.T})
+	must(err)
+	admin, err := store.CreateUser(ctx, &model.User{Username: "admin", PasswordHash: "x", IsAdmin: true, CreatedAt: clk.T})
+	must(err)
+	for _, lib := range []struct {
+		id   int64
+		root string
+	}{{libA.ID, rootA}, {libB, rootB}} {
+		_, err := store.CreateSet(ctx, &model.Set{LibraryID: lib.id, Name: "Music", RootPath: "Music", CreatedAt: clk.T})
+		must(err)
+		must(os.MkdirAll(filepath.Join(lib.root, "Music"), 0755))
+		must(os.WriteFile(filepath.Join(lib.root, "Music", "list.m3u8"), []byte("#PLAYLIST:List\n"), 0644))
+	}
+	sm := auth.NewSessionManager(store, clk, time.Hour)
+	browse := service.NewMediaService(store, clk, rootA, nil, nil)
+	srv := newTestServer(t, store, nil, sm, &internal.Config{}, browse, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	srv.media.Playlists = service.NewPlaylistService(store, browse).WithImportRoot(rootA)
+	cookie := addSessionCookie(t, store, sm, admin)
+	request := func(body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/api/v1/playlists/import", strings.NewReader(body))
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, r)
+		return w
+	}
+	w := request(`{"path":"Music/list.m3u8","base":"folder","preview":true}`)
+	if w.Code != 409 || !strings.Contains(w.Body.String(), "more than one music library") {
+		t.Fatalf("ambiguous preview %d %s", w.Code, w.Body)
+	}
+	w = request(`{"path":"Music/list.m3u8","base":"folder","preview":true,"library_id":` + strconv.FormatInt(libB, 10) + `}`)
+	if w.Code != 200 {
+		t.Fatalf("library preview %d %s", w.Code, w.Body)
 	}
 }
 

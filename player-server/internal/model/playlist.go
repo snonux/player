@@ -29,4 +29,8 @@ type PlaylistSource struct {
 	Status      string `json:"status"`
 	Unavailable int    `json:"unavailable"`
 	Rejected    int    `json:"rejected"`
+	// LibraryID pins the source to one music library when the same Path
+	// exists in several libraries the owner can read; 0 means "the only
+	// accessible match" (bindings created before libraries were pinned).
+	LibraryID int64 `json:"library_id,omitempty"`
 }

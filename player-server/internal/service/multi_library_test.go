@@ -229,6 +229,57 @@ func TestM3UImport_StaysInOwnLibrary(t *testing.T) {
 	}
 }
 
+// ew4: when an M3U path exists in two libraries the caller can read, the
+// import must not silently pick whichever set ListSets returns first. It is
+// a conflict (409) until the request names the library; naming one reads
+// that library's file and matches only that library's songs.
+func TestM3UImport_AmbiguousAcrossLibraries(t *testing.T) {
+	f := newTwoLibraryFixture(t)
+	ctx := context.Background()
+	songA := musicMedia(f, t, f.rootA, f.setA, "a.mp3")
+	songB := musicMedia(f, t, f.rootB, f.setB, "b.mp3")
+	if err := f.store.GrantPermission(ctx, &model.SetPermission{SetID: f.setA, UserID: f.admin, Role: model.RoleOwner}); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewPlaylistService(f.store, NewMediaService(f.store, newMockClock(), f.rootA, nil, nil)).WithImportRoot(f.rootA)
+	writeFile(t, filepath.Join(f.rootA, "Rock", "list.m3u"), "a.mp3\n")
+	writeFile(t, filepath.Join(f.rootB, "Rock", "list.m3u"), "b.mp3\n")
+
+	req := PlaylistImportRequest{Path: "Rock/list.m3u", Base: "folder", Preview: true}
+	got, err := svc.ImportM3U(ctx, f.admin, req)
+	var status interface{ HTTPStatus() int }
+	if !errors.As(err, &status) || status.HTTPStatus() != 409 {
+		t.Fatalf("ambiguous import = %+v, %v; want a 409 conflict", got, err)
+	}
+
+	for lib, want := range map[int64]int64{f.libA: songA, f.libB: songB} {
+		req := PlaylistImportRequest{Path: "Rock/list.m3u", Base: "folder", Preview: true, LibraryID: lib, Follow: true}
+		preview, err := svc.ImportM3U(ctx, f.admin, req)
+		if err != nil || preview.Available != 1 {
+			t.Fatalf("library %d preview: %+v, %v", lib, preview, err)
+		}
+		req.Preview, req.Fingerprint = false, preview.Fingerprint
+		imported, err := svc.ImportM3U(ctx, f.admin, req)
+		if err != nil || len(imported.Playlist.Entries) != 1 || imported.Playlist.Entries[0].MediaID != want {
+			t.Fatalf("library %d import: %+v, %v; want media %d", lib, imported, err, want)
+		}
+		// A followed source keeps its library, so a refresh stays unambiguous.
+		synced, err := svc.SyncPlaylist(ctx, f.admin, imported.Playlist.ID, false)
+		if err != nil || synced.Source == nil || synced.Source.Status != "ready" || synced.Source.LibraryID != lib {
+			t.Fatalf("library %d refresh: %+v, %v", lib, synced, err)
+		}
+	}
+
+	// Naming a library still enforces access: bob cannot read A's file, and a
+	// single accessible match without a library behaves as before.
+	if got, err := svc.ImportM3U(ctx, f.bob, PlaylistImportRequest{Path: "Rock/list.m3u", Base: "folder", Preview: true, LibraryID: f.libA}); err == nil {
+		t.Fatalf("bob read library A's playlist file: %+v", got)
+	}
+	if preview, err := svc.ImportM3U(ctx, f.bob, PlaylistImportRequest{Path: "Rock/list.m3u", Base: "folder", Preview: true}); err != nil || preview.Available != 1 {
+		t.Fatalf("bob single-match preview: %+v, %v", preview, err)
+	}
+}
+
 // B9: sidecar lyrics of a song in a non-default library are found.
 func TestLyrics_NonDefaultLibrary(t *testing.T) {
 	f := newTwoLibraryFixture(t)
