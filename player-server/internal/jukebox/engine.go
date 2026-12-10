@@ -343,51 +343,73 @@ func (e *Engine) appendLocked(ids []int64) error {
 	return nil
 }
 
+// loadTargetLocked works out which queue and index a load command asks for,
+// without changing the engine: loadLocked commits the result only after the
+// track has been resolved, confined and accepted by the adapter, so a
+// rejected load leaves the previous queue (and what Play resumes) intact.
+//
+//   - media_ids without media_id: that list becomes the queue, starting at
+//     index (0 when out of range).
+//   - media_id alone: a one-track queue.
+//   - media_id with media_ids: that list, positioned on media_id, which is
+//     put in front when the list does not hold it.
+//   - neither: the current queue, at index when given (out of range is
+//     ErrBadIndex), else at the current position.
+func (e *Engine) loadTargetLocked(cmd Command) (queue []int64, index int, err error) {
+	if cmd.MediaID == 0 && len(cmd.MediaIDs) > 0 {
+		if len(cmd.MediaIDs) > MaxQueue {
+			return nil, 0, fmt.Errorf("%w: queue too long", ErrBadSession)
+		}
+		queue = append([]int64(nil), cmd.MediaIDs...)
+		if cmd.Index >= 0 && cmd.Index < len(queue) {
+			return queue, cmd.Index, nil
+		}
+		return queue, 0, nil
+	}
+	if cmd.MediaID != 0 {
+		return loadTargetForID(cmd.MediaID, cmd.MediaIDs)
+	}
+	switch {
+	case len(e.queue) == 0:
+		return nil, 0, ErrEmptyQueue
+	case cmd.Index >= len(e.queue):
+		return nil, 0, ErrBadIndex
+	case cmd.Index >= 0:
+		return e.queue, cmd.Index, nil
+	case e.index >= 0 && e.index < len(e.queue):
+		return e.queue, e.index, nil
+	}
+	return nil, 0, ErrEmptyQueue
+}
+
+// loadTargetForID builds the queue for a load naming one media id, optionally
+// together with the list it belongs to (see loadTargetLocked).
+func loadTargetForID(mediaID int64, ids []int64) ([]int64, int, error) {
+	if len(ids) == 0 {
+		return []int64{mediaID}, 0, nil
+	}
+	if len(ids) > MaxQueue {
+		return nil, 0, fmt.Errorf("%w: queue too long", ErrBadSession)
+	}
+	if i := indexOf(ids, mediaID); i >= 0 {
+		return append([]int64(nil), ids...), i, nil
+	}
+	return append([]int64{mediaID}, ids...), 0, nil
+}
+
+// loadLocked loads the track a load command names into the adapter and only
+// then makes its queue and index current. Any failure before that (unknown
+// media, a path outside the media root, the adapter refusing the file)
+// returns the error and keeps the previous queue, index and playing state.
 func (e *Engine) loadLocked(ctx context.Context, cmd Command) error {
 	if e.adapter == nil || e.resolve == nil {
 		return ErrUnavailable
 	}
-	mediaID := cmd.MediaID
-	if mediaID == 0 && len(cmd.MediaIDs) > 0 {
-		if err := e.setQueueLocked(cmd.MediaIDs); err != nil {
-			return err
-		}
-		if cmd.Index >= 0 && cmd.Index < len(e.queue) {
-			e.index = cmd.Index
-		} else {
-			e.index = 0
-		}
-		mediaID = e.queue[e.index]
-	} else if mediaID != 0 {
-		// Replace queue with a single track when only media_id is given.
-		if len(cmd.MediaIDs) == 0 {
-			e.queue = []int64{mediaID}
-			e.index = 0
-		} else {
-			if err := e.setQueueLocked(cmd.MediaIDs); err != nil {
-				return err
-			}
-			e.index = indexOf(e.queue, mediaID)
-			if e.index < 0 {
-				e.queue = append([]int64{mediaID}, e.queue...)
-				e.index = 0
-			}
-		}
-	} else if len(e.queue) == 0 {
-		return ErrEmptyQueue
-	} else if cmd.Index >= 0 {
-		if cmd.Index >= len(e.queue) {
-			return ErrBadIndex
-		}
-		e.index = cmd.Index
-		mediaID = e.queue[e.index]
-	} else if e.index >= 0 && e.index < len(e.queue) {
-		mediaID = e.queue[e.index]
-	} else {
-		return ErrEmptyQueue
+	queue, index, err := e.loadTargetLocked(cmd)
+	if err != nil {
+		return err
 	}
-
-	path, duration, err := e.resolve(ctx, mediaID, cmd.UserID)
+	path, duration, err := e.resolve(ctx, queue[index], cmd.UserID)
 	if err != nil {
 		return err
 	}
@@ -398,6 +420,9 @@ func (e *Engine) loadLocked(ctx context.Context, cmd Command) error {
 	if err := e.adapter.Load(ctx, path, cmd.Position); err != nil {
 		return err
 	}
+	// The adapter now plays the new track, so the queue must describe it
+	// even if restoring volume or device below fails.
+	e.queue, e.index = queue, index
 	if err := e.adapter.SetVolume(ctx, e.volume); err != nil {
 		return err
 	}
