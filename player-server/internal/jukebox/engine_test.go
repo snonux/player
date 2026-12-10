@@ -2,6 +2,7 @@ package jukebox_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -120,6 +121,71 @@ func TestEngine_QueueAppendAndPathConfine(t *testing.T) {
 	}
 	if len(fake.Loads) != 0 {
 		t.Fatalf("escaped load: %v", fake.Loads)
+	}
+}
+
+// flakyAdapter is a FakeAdapter whose next status or device poll fails
+// with an I/O error, like a timed-out mpv read.
+type flakyAdapter struct {
+	*jukebox.FakeAdapter
+	failStatus  bool
+	failDevices bool
+	statusCalls int
+}
+
+func (f *flakyAdapter) Status(ctx context.Context) (jukebox.State, error) {
+	f.statusCalls++
+	if f.failStatus {
+		f.failStatus = false
+		return jukebox.State{}, errors.New("read unix: i/o timeout")
+	}
+	return f.FakeAdapter.Status(ctx)
+}
+
+func (f *flakyAdapter) Devices(ctx context.Context) ([]jukebox.Device, error) {
+	if f.failDevices {
+		f.failDevices = false
+		return nil, errors.New("read unix: i/o timeout")
+	}
+	return f.FakeAdapter.Devices(ctx)
+}
+
+// 9w4: a failed status poll keeps the last-known position and transport
+// state and marks the snapshot stale instead of reporting an idle player.
+func TestEngine_FailedPollKeepsLastKnownState(t *testing.T) {
+	root := t.TempDir()
+	fake := &flakyAdapter{FakeAdapter: jukebox.NewFake()}
+	e := jukebox.New(jukebox.Options{
+		Enabled: true, Adapter: fake, MediaRoot: root,
+		Resolve: func(context.Context, int64, int64) (string, float64, error) {
+			return filepath.Join(root, "a.mp3"), 30, nil
+		},
+	})
+	ctx := context.Background()
+	if _, err := e.Control(ctx, jukebox.Command{
+		UserID: 1, IsAdmin: true, SessionID: "0123456789abcdef0123456789abcdef",
+		Revision: 1, Action: "load", MediaID: 7, Position: 12,
+	}); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	for _, fail := range []string{"status", "devices"} {
+		fake.failStatus = fail == "status"
+		fake.failDevices = fail == "devices"
+		before := fake.statusCalls
+		st, err := e.Snapshot(ctx, true)
+		if err != nil {
+			t.Fatalf("%s failure: snapshot error %v", fail, err)
+		}
+		if !st.Stale || st.State != "PLAYING" || st.Position != 12 {
+			t.Fatalf("%s failure: snapshot %+v, want stale PLAYING at 12", fail, st)
+		}
+		if fail == "devices" && fake.statusCalls != before {
+			t.Fatal("status polled after the device poll already failed")
+		}
+		st, err = e.Snapshot(ctx, true)
+		if err != nil || st.Stale || st.State != "PLAYING" || st.Position != 12 {
+			t.Fatalf("after %s failure: snapshot %+v %v", fail, st, err)
+		}
 	}
 }
 

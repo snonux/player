@@ -33,6 +33,9 @@ type MPV struct {
 	closed bool
 	// launch replaces startProcess in tests (a fake mpv).
 	launch func(socket string) (*exec.Cmd, error)
+	// ipcTimeout bounds one request; zero means mpvIPCTimeout. Tests
+	// shorten it to provoke a timed-out read quickly.
+	ipcTimeout time.Duration
 }
 
 // NewMPV prepares an MPV adapter. The process starts lazily on first use.
@@ -52,15 +55,24 @@ func NewMPV(bin string) (*MPV, error) {
 	return &MPV{bin: path, sock: filepath.Join(dir, "mpv.sock")}, nil
 }
 
-// Devices implements Adapter via audio-device-list.
+// Devices implements Adapter via audio-device-list. An I/O error (timeout,
+// broken socket) is returned as is: the caller keeps what it knew instead
+// of showing a made-up default list. mpv refusing the property still falls
+// back to the default device.
 func (m *MPV) Devices(ctx context.Context) ([]Device, error) {
 	raw, err := m.getProperty(ctx, "audio-device-list")
-	if err != nil {
-		return []Device{{ID: "auto", Name: "Default"}}, nil
+	if err != nil && !isReplyError(err) {
+		return nil, err
 	}
+	return parseDevices(raw), nil
+}
+
+// parseDevices turns mpv's audio-device-list value into Devices, skipping
+// malformed rows. Anything unusable yields the single default device.
+func parseDevices(raw any) []Device {
 	list, ok := raw.([]any)
 	if !ok {
-		return []Device{{ID: "auto", Name: "Default"}}, nil
+		return []Device{{ID: "auto", Name: "Default"}}
 	}
 	out := make([]Device, 0, len(list))
 	for _, item := range list {
@@ -81,7 +93,7 @@ func (m *MPV) Devices(ctx context.Context) ([]Device, error) {
 	if len(out) == 0 {
 		out = []Device{{ID: "auto", Name: "Default"}}
 	}
-	return out, nil
+	return out
 }
 
 // Load implements Adapter.
@@ -125,17 +137,26 @@ func (m *MPV) SetDevice(ctx context.Context, deviceID string) error {
 	return m.command(ctx, "set_property", "audio-device", deviceID)
 }
 
-// Status implements Adapter.
+// Status implements Adapter. mpv answering "property unavailable" (idle,
+// no file loaded) reads as zero. An I/O error ends the poll at once and is
+// returned, without issuing the remaining reads: a zeroed State would be
+// taken for an idle player, and each further read could wait out another
+// mpvIPCTimeout while Engine holds its lock.
 func (m *MPV) Status(ctx context.Context) (State, error) {
-	paused, _ := m.getProperty(ctx, "pause")
-	pos, _ := m.getProperty(ctx, "time-pos")
-	dur, _ := m.getProperty(ctx, "duration")
+	var vals [3]any
+	for i, name := range []string{"pause", "time-pos", "duration"} {
+		v, err := m.getProperty(ctx, name)
+		if err != nil && !isReplyError(err) {
+			return State{}, err
+		}
+		vals[i] = v
+	}
 	st := State{}
-	if b, ok := paused.(bool); ok {
+	if b, ok := vals[0].(bool); ok {
 		st.Playing = !b
 	}
-	st.Position = asFloat(pos)
-	st.Duration = asFloat(dur)
+	st.Position = asFloat(vals[1])
+	st.Duration = asFloat(vals[2])
 	return st, nil
 }
 
@@ -158,20 +179,41 @@ func (m *MPV) Close(ctx context.Context) error {
 	return nil
 }
 
+// replyError is an error mpv itself answered (e.g. "property unavailable"),
+// as opposed to an I/O failure talking to it.
+type replyError struct{ msg string }
+
+func (e *replyError) Error() string { return "mpv: " + e.msg }
+
+func isReplyError(err error) bool {
+	var re *replyError
+	return errors.As(err, &re)
+}
+
+// command issues a control command. Its I/O errors reset mpv (see request).
 func (m *MPV) command(ctx context.Context, name string, args ...any) error {
-	_, err := m.request(ctx, append([]any{name}, args...))
+	_, err := m.request(ctx, append([]any{name}, args...), true)
 	return err
 }
 
+// getProperty is the poll path (Status, Devices). Its I/O errors never
+// reset mpv: a status poll must not kill a live process over one blip.
 func (m *MPV) getProperty(ctx context.Context, name string) (any, error) {
-	return m.request(ctx, []any{"get_property", name})
+	return m.request(ctx, []any{"get_property", name}, false)
 }
 
-// request sends one IPC command and waits for its reply. A failed write or
-// read means mpv died or the socket broke: the connection and process are
+// request sends one IPC command and waits for its reply.
+//
+// With resetOnIOError (control commands), a failed write or read is taken
+// to mean mpv died or the socket broke: the connection and process are
 // dropped (and the process reaped) so the next call starts a fresh mpv
-// instead of failing forever.
-func (m *MPV) request(ctx context.Context, command []any) (any, error) {
+// instead of failing forever (v44). Without it (polls), the error is only
+// returned: a timed-out read is more likely a busy mpv than a dead one, and
+// restarting would stop playback and lose the position. The connection
+// stays usable because replies are matched by request_id, so a late reply
+// is skipped by the next request. A really dead mpv is restarted by the
+// next control command.
+func (m *MPV) request(ctx context.Context, command []any, resetOnIOError bool) (any, error) {
 	if err := m.ensure(ctx); err != nil {
 		return nil, err
 	}
@@ -187,17 +229,34 @@ func (m *MPV) request(ctx context.Context, command []any) (any, error) {
 		return nil, err
 	}
 	body = append(body, '\n')
-	_ = m.conn.SetDeadline(time.Now().Add(mpvIPCTimeout))
+	timeout := m.ipcTimeout
+	if timeout <= 0 {
+		timeout = mpvIPCTimeout
+	}
+	_ = m.conn.SetDeadline(time.Now().Add(timeout))
 	if _, err := m.conn.Write(body); err != nil {
-		m.resetLocked()
+		if resetOnIOError {
+			m.resetLocked()
+		}
 		return nil, err
 	}
+	return m.readReplyLocked(id, resetOnIOError)
+}
+
+// readReplyLocked reads until the reply to request id arrives, skipping
+// events and replies to other (earlier, timed-out) requests. I/O errors
+// follow request's resetOnIOError rule. The caller holds m.mu.
+func (m *MPV) readReplyLocked(id int, resetOnIOError bool) (any, error) {
 	for {
 		// One reader per connection: bytes buffered past this reply (events,
 		// other replies) belong to the next read, not to a discarded reader.
+		// A line cut short by a timed-out read leaves its rest for the next
+		// read, which then fails to parse and is skipped.
 		line, err := m.reader.ReadBytes('\n')
 		if err != nil {
-			m.resetLocked()
+			if resetOnIOError {
+				m.resetLocked()
+			}
 			return nil, err
 		}
 		var resp struct {
@@ -212,7 +271,7 @@ func (m *MPV) request(ctx context.Context, command []any) (any, error) {
 			continue
 		}
 		if resp.Error != "" && resp.Error != "success" {
-			return nil, fmt.Errorf("mpv: %s", resp.Error)
+			return nil, &replyError{msg: resp.Error}
 		}
 		return resp.Data, nil
 	}
