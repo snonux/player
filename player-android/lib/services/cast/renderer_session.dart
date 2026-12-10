@@ -216,9 +216,11 @@ class RendererSession implements RemotePlaybackSession {
           (at > position ? at : position) >=
               length - const Duration(seconds: 3);
       _status = CastMediaStatus(
+        // DLNA renderers report UPnP `PAUSED_PLAYBACK`; the server jukebox
+        // (internal/jukebox Status.State) reports `PAUSED`. Both are paused.
         playerState: switch (state) {
           'PLAYING' => CastPlayerState.playing,
-          'PAUSED_PLAYBACK' => CastPlayerState.paused,
+          'PAUSED_PLAYBACK' || 'PAUSED' => CastPlayerState.paused,
           'TRANSITIONING' => CastPlayerState.buffering,
           _ => CastPlayerState.idle,
         },

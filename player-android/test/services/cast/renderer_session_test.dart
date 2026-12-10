@@ -172,4 +172,62 @@ void main() {
     expect(session.lastStatus.stale, isFalse);
     await session.stop();
   });
+
+  // The jukebox engine reports a paused queue as `PAUSED`; DLNA renderers
+  // report UPnP `PAUSED_PLAYBACK`. Both must read as paused, and neither may
+  // carry an idle reason (a pause is not an end or a failure).
+  for (final (pausedState, jukebox) in [
+    ('PAUSED', true),
+    ('PAUSED_PLAYBACK', false),
+  ]) {
+    test('$pausedState status maps to paused', () async {
+      final server = _Server();
+      final dio = Dio(BaseOptions(baseUrl: 'http://player.test'))
+        ..httpClientAdapter = server;
+      final session = RendererSession(
+          CastDevice(
+              id: jukebox ? 'server-speakers' : 'opaque',
+              name: 'Speaker',
+              host: '',
+              port: 0,
+              isRenderer: true,
+              isJukebox: jukebox),
+          PlayerApiClient(dio: dio));
+      await session.load(CastMedia(
+          mediaId: 5,
+          url: Uri.parse('http://player.test/cast/T/stream'),
+          contentType: 'audio/mpeg',
+          title: 'Song'));
+      server.state = pausedState;
+      await session.pause();
+      expect(session.lastStatus.playerState, CastPlayerState.paused);
+      expect(session.lastStatus.idleReason, isNull);
+      await session.stop();
+    });
+  }
+
+  // Negative: a STOPPED jukebox is not paused; after playing it reads idle.
+  test('STOPPED jukebox status stays idle, not paused', () async {
+    final server = _Server()..position = 10;
+    final dio = Dio(BaseOptions(baseUrl: 'http://player.test'))
+      ..httpClientAdapter = server;
+    final session = RendererSession(
+        const CastDevice(
+            id: 'server-speakers',
+            name: 'Speaker',
+            host: '',
+            port: 0,
+            isRenderer: true,
+            isJukebox: true),
+        PlayerApiClient(dio: dio));
+    await session.load(CastMedia(
+        mediaId: 5,
+        url: Uri.parse('http://player.test/cast/T/stream'),
+        contentType: 'audio/mpeg',
+        title: 'Song'));
+    server.state = 'STOPPED';
+    await session.pause();
+    expect(session.lastStatus.playerState, CastPlayerState.idle);
+    await session.stop();
+  });
 }
