@@ -98,7 +98,8 @@ func (f *FakeAdapter) SetDevice(_ context.Context, deviceID string) error {
 }
 
 // Status implements Adapter. Like mpv, the fake is idle while nothing is
-// loaded (before the first Load, after Stop or Unload), whatever Play did.
+// loaded (before the first Load, after Stop or Unload): Play without a Load
+// never reports playing.
 func (f *FakeAdapter) Status(context.Context) (State, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

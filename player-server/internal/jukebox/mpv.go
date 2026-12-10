@@ -149,8 +149,10 @@ func (m *MPV) SetDevice(ctx context.Context, deviceID string) error {
 }
 
 // Status implements Adapter. An idle mpv (no file loaded, idle-active true)
-// is stopped and reported as State{Idle: true}: it still answers pause=false, so without this check a freshly
-// (re)started mpv read as playing (rw4). idle-active is read first because
+// is stopped and reported as State{Idle: true}: it still answers
+// pause=false, so without this check a freshly (re)started mpv read as
+// playing (rw4); the Engine uses Idle to reload the queue track on Play
+// (vw4). idle-active is read first because
 // it is the one property that means "nothing loaded"; core-idle is also
 // true while paused, and path being unavailable needs a refusal to be told
 // apart from a property mpv does not know. An mpv too old to know

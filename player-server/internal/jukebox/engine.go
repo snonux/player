@@ -30,6 +30,17 @@ const (
 	claimIdle = 2 * time.Minute
 	// DeviceID is the stable Play-on target id for this server's speakers.
 	DeviceID = "server-speakers"
+	// loadGrace is how long after a successful load an idle answer from the
+	// output is taken for "still loading": mpv opens a file asynchronously
+	// and can report idle-active for a moment after loadfile. Past it, idle
+	// means the track ended or mpv restarted (vw4).
+	loadGrace = 2 * time.Second
+	// endSlack is how close to the end (seconds) the last known position
+	// must be for an output that went idle to count as having finished the
+	// track. It matches the clients (web renderer.js, Android
+	// renderer_session.dart), which advance the queue on STOPPED only
+	// within 3 s of the end and treat any other STOPPED as an error.
+	endSlack = 3.0
 )
 
 // PathResolver maps a permitted media id to an absolute library path and
@@ -53,13 +64,21 @@ type Engine struct {
 	deviceID  string
 	devices   []Device // last list a device poll returned
 	playing   bool
-	idle      bool // output has nothing loaded: STOPPED, Play reloads (vw4)
-	position  float64
+	position  float64 // last known; kept while the output is idle
 	duration  float64
 	owner     int64
 	session   string
 	revision  int64
 	lastTouch time.Time
+
+	// idle is true when the output has nothing loaded, so Play must load
+	// the queue track again (vw4). ended tells why: the track finished or
+	// the engine stopped it (STOPPED, reload from 0), or else mpv restarted
+	// mid-track (PAUSED at the last known position, reload resumes there).
+	idle     bool
+	ended    bool
+	loadedAt time.Time        // last successful load, for loadGrace
+	now      func() time.Time // clock; tests replace it
 }
 
 // Options configures a new Engine.
@@ -90,6 +109,7 @@ func New(opts Options) *Engine {
 		adminOnly: opts.AdminOnly,
 		volume:    80,
 		index:     -1,
+		now:       time.Now,
 	}
 }
 
@@ -133,44 +153,70 @@ type Status struct {
 }
 
 // Snapshot returns status for a caller. canControl is decided by the caller.
-// A successful live poll updates the stored position, duration and playing
-// flag and the idle flag; a failed one leaves them untouched and marks the
-// result Stale. An idle output (e.g. mpv restarted with nothing loaded)
-// reads STOPPED even with a queue: there is nothing to resume (vw4).
+// It polls the output like every control command does (snapshotLocked).
 func (e *Engine) Snapshot(ctx context.Context, canControl bool) (Status, error) {
 	if e == nil || !e.enabled {
 		return Status{}, ErrDisabled
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	return e.snapshotLocked(ctx, canControl), nil
+}
+
+// snapshotLocked polls the output, stores what it answered (applyLiveLocked)
+// and builds the status from the stored state. Clients poll through the
+// "status" control command, so this path must store live values too, or an
+// output that went idle would read PLAYING forever. A failed poll returns
+// the stored state marked Stale. The caller holds e.mu.
+func (e *Engine) snapshotLocked(ctx context.Context, canControl bool) Status {
 	st := e.baseStatusLocked(canControl)
 	live, ok := e.pollLocked(ctx, &st)
 	if !ok {
-		return st, nil
+		return st
 	}
-	st.Position = live.Position
-	e.position = live.Position
-	if live.Duration > 0 {
-		st.Duration = live.Duration
-		e.duration = live.Duration
-	}
-	e.playing = live.Playing
-	e.idle = live.Idle
-	st.State = e.transportStateLocked()
-	return st, nil
+	e.applyLiveLocked(live)
+	devices := st.Devices
+	st = e.baseStatusLocked(canControl)
+	st.Devices = devices
+	return st
 }
 
-// transportStateLocked names the stored transport state: PLAYING, PAUSED
-// for a loaded queue track that is not playing, else STOPPED (no queue, or
-// an idle output with nothing loaded). The caller holds e.mu.
+// applyLiveLocked stores a successful status poll. A loaded output gives
+// position, duration and playing. An idle one (nothing loaded) is ignored
+// within loadGrace of a load (mpv still opening the file); otherwise it
+// stops playback and marks the engine idle, keeping the last known
+// position: ended when that position was within endSlack of the end (a
+// natural end), else not (mpv restarted mid-track). The caller holds e.mu.
+func (e *Engine) applyLiveLocked(live State) {
+	if !live.Idle {
+		e.position = live.Position
+		if live.Duration > 0 {
+			e.duration = live.Duration
+		}
+		e.playing, e.idle, e.ended = live.Playing, false, false
+		return
+	}
+	if e.idle || (e.playing && e.now().Sub(e.loadedAt) < loadGrace) {
+		return
+	}
+	e.playing = false
+	e.idle = true
+	e.ended = e.duration > 0 && e.duration-e.position <= endSlack
+}
+
+// transportStateLocked names the stored transport state: PLAYING; STOPPED
+// without a queue or when the queue track ended (or was stopped) and the
+// output went idle, so clients advance; otherwise PAUSED, which includes an
+// output that restarted idle mid-track: Play reloads it there (vw4).
+// The caller holds e.mu.
 func (e *Engine) transportStateLocked() string {
 	switch {
 	case e.playing:
 		return "PLAYING"
-	case !e.idle && e.index >= 0 && len(e.queue) > 0:
-		return "PAUSED"
+	case e.index < 0 || len(e.queue) == 0, e.idle && e.ended:
+		return "STOPPED"
 	}
-	return "STOPPED"
+	return "PAUSED"
 }
 
 // baseStatusLocked builds a Status from the stored state alone. The caller
@@ -267,9 +313,7 @@ func (e *Engine) Control(ctx context.Context, cmd Command) (Status, error) {
 	case "clear":
 		e.queue = nil
 		e.index = -1
-		e.playing = false
-		e.idle = true
-		e.position = 0
+		e.markStoppedLocked()
 		e.duration = 0
 		if e.adapter != nil {
 			err = e.adapter.Stop(ctx)
@@ -293,11 +337,9 @@ func (e *Engine) Control(ctx context.Context, cmd Command) (Status, error) {
 			e.position = cmd.Position
 		}
 	case "stop":
-		// The queue stays, but the output is unloaded: Play loads the
-		// current track again from the start.
-		e.playing = false
-		e.idle = true
-		e.position = 0
+		// The queue stays, but the output is unloaded: STOPPED, and Play
+		// loads the current track again from the start.
+		e.markStoppedLocked()
 		if e.adapter != nil {
 			err = e.adapter.Stop(ctx)
 		}
@@ -325,8 +367,16 @@ func (e *Engine) Control(ctx context.Context, cmd Command) (Status, error) {
 		return Status{}, err
 	}
 	e.lastTouch = time.Now()
-	// Unlock briefly is avoided; Snapshot needs the lock — build inline.
-	return e.snapshotLocked(ctx, true)
+	return e.snapshotLocked(ctx, true), nil
+}
+
+// markStoppedLocked records that the engine unloaded the output (stop,
+// clear): nothing playing, idle and ended, so the state reads STOPPED and
+// Play reloads from the start. The caller holds e.mu.
+func (e *Engine) markStoppedLocked() {
+	e.playing = false
+	e.idle, e.ended = true, true
+	e.position = 0
 }
 
 func (e *Engine) claimLocked(cmd Command) error {
@@ -470,7 +520,8 @@ func (e *Engine) loadLocked(ctx context.Context, cmd Command) error {
 	// The adapter now plays the new track, so the queue must describe it
 	// even if restoring volume or device below fails.
 	e.queue, e.index = queue, index
-	e.idle = false
+	e.idle, e.ended = false, false
+	e.loadedAt = e.now()
 	if err := e.adapter.SetVolume(ctx, e.volume); err != nil {
 		return err
 	}
@@ -484,12 +535,11 @@ func (e *Engine) loadLocked(ctx context.Context, cmd Command) error {
 }
 
 // playLocked resumes the current queue track. When the output has nothing
-// loaded (the engine stopped it, or mpv restarted and came back idle),
-// unpausing would play nothing, so the track is loaded again through
-// loadLocked, which changes the engine only once the adapter accepted it
-// (8w4). The reload starts at 0, not at the last known position: an mpv
-// also goes idle when a track plays to its end, and resuming there would
-// play the last seconds again (vw4).
+// loaded (the engine stopped it, the track ended, or mpv restarted and came
+// back idle), unpausing would play nothing, so the track is loaded again
+// through loadLocked, which changes the engine only once the adapter
+// accepted it (8w4). After a mid-track restart the reload resumes at the
+// last known position; after an end or stop it starts at 0 (vw4).
 func (e *Engine) playLocked(ctx context.Context, cmd Command) error {
 	if e.adapter == nil {
 		return ErrUnavailable
@@ -498,7 +548,11 @@ func (e *Engine) playLocked(ctx context.Context, cmd Command) error {
 		return ErrEmptyQueue
 	}
 	if e.outputIdleLocked(ctx) {
-		return e.loadLocked(ctx, Command{UserID: cmd.UserID, Index: e.index})
+		resume := e.position
+		if e.ended {
+			resume = 0
+		}
+		return e.loadLocked(ctx, Command{UserID: cmd.UserID, Index: e.index, Position: resume})
 	}
 	if err := e.adapter.Play(ctx); err != nil {
 		return err
@@ -508,45 +562,18 @@ func (e *Engine) playLocked(ctx context.Context, cmd Command) error {
 }
 
 // outputIdleLocked reports whether the output has nothing loaded: known
-// from the engine's own stop or the last poll, else asked live, because
-// mpv can restart idle between polls (after failed polls or a failed
-// command). A failed read counts as not idle, which keeps the plain unpause
-// of before. The caller holds e.mu.
+// from the engine's own stop or the last poll, else asked live (and stored
+// through applyLiveLocked), because mpv can restart idle between polls
+// (after failed polls or a failed command). A failed read counts as not
+// idle, which keeps the plain unpause of before. The caller holds e.mu.
 func (e *Engine) outputIdleLocked(ctx context.Context) bool {
 	if e.idle {
 		return true
 	}
-	live, err := e.adapter.Status(ctx)
-	return err == nil && live.Idle
-}
-
-// snapshotLocked is the status answered to a control command, while e.mu is
-// held. Unlike Snapshot it does not store the live values: the command just
-// set them, and an output that has not caught up yet must not undo that.
-// A failed poll returns the stored state marked Stale. An idle output reads
-// STOPPED unless the command just started playback: mpv loads a file
-// asynchronously and can still answer idle right after loadfile.
-func (e *Engine) snapshotLocked(ctx context.Context, canControl bool) (Status, error) {
-	st := e.baseStatusLocked(canControl)
-	live, ok := e.pollLocked(ctx, &st)
-	if !ok {
-		return st, nil
+	if live, err := e.adapter.Status(ctx); err == nil {
+		e.applyLiveLocked(live)
 	}
-	st.Position = live.Position
-	if live.Duration > 0 {
-		st.Duration = live.Duration
-	}
-	switch {
-	case live.Playing:
-		st.State = "PLAYING"
-	case live.Idle:
-		if !e.playing {
-			st.State = "STOPPED"
-		}
-	case e.index >= 0 && len(e.queue) > 0:
-		st.State = "PAUSED"
-	}
-	return st, nil
+	return e.idle
 }
 
 func confinePath(root, path string) (string, error) {
