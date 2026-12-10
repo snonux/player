@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 
 import '../../api/player_api_client.dart';
+import '../../utils/error_mappers.dart';
 import 'cast_device.dart';
 import 'cast_session.dart';
 
@@ -115,11 +116,29 @@ class RendererSession implements RemotePlaybackSession {
   @override
   Duration get position => _status.position;
 
+  /// Sends one control command. A refusal the server explains in its JSON
+  /// `error` (e.g. 503 "set PUBLIC_URL" on load, or the speaker being busy)
+  /// becomes a [CastServerMessageException] so the listener sees that text
+  /// instead of a generic failure; other transport errors propagate as-is.
   Future<Map<String, dynamic>> _command(String action,
+      {int? mediaId, Duration? at, int? volume, String? outputId}) async {
+    try {
+      return await _send(action,
+          mediaId: mediaId, at: at, volume: volume, outputId: outputId);
+    } on DioException catch (error) {
+      final text = serverErrorText(error);
+      if (text != null) throw CastServerMessageException(text);
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> _send(String action,
       {int? mediaId, Duration? at, int? volume, String? outputId}) async {
     final path = device.isJukebox
         ? '/api/v1/jukebox/control'
         : '/api/v1/renderers/control';
+    // Stop accepts any status so a failed stop is reported by the check
+    // below rather than as a Dio error; other actions throw on non-2xx.
     final response = await api.rawDio.post<dynamic>(path,
         options: action == 'stop'
             ? Options(

@@ -65,7 +65,9 @@ mixin CastScreenMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     _castEnded = ref.read(castControllerProvider).ended.listen((ended) {
       if (!mounted || ended.identity != castableRequest?.identity) return;
       final failure = ended.failure;
-      if (failure != null) _showCastMessage(castFailureMessage(failure));
+      if (failure != null) {
+        _showCastMessage(ended.message ?? castFailureMessage(failure));
+      }
       onCastEnded(ended.position);
     });
   }

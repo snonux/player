@@ -14,12 +14,22 @@ class _Server implements HttpClientAdapter {
   Completer<void>? loadGate;
   var state = 'PLAYING';
   var position = 98;
+  // When set, a load answers with this HTTP status and server error text.
+  int? loadStatus;
+  String loadError = '';
   @override
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     final command = Map<String, dynamic>.from(options.data as Map);
     commands.add(command);
     if (command['action'] == 'load') await loadGate?.future;
+    if (command['action'] == 'load' && loadStatus != null) {
+      return ResponseBody.fromString(
+          jsonEncode({'error': loadError}), loadStatus!,
+          headers: {
+            Headers.contentTypeHeader: ['application/json']
+          });
+    }
     final result = command['action'] == 'status'
         ? {'state': state, 'position': position, 'duration': 100}
         : {'state': 'PLAYING', 'duration': 100};
@@ -100,5 +110,28 @@ void main() {
     expect(server.commands.last['revision'], 2);
     expect(server.commands.every((command) => !command.containsKey('url')),
         isTrue);
+  });
+
+  test('refused renderer load surfaces the server error text', () async {
+    const text = 'Speaker playback is not set up: the server administrator '
+        'must set PUBLIC_URL to the address speakers use to reach this server.';
+    final server = _Server()
+      ..loadStatus = 503
+      ..loadError = text;
+    final dio = Dio(BaseOptions(baseUrl: 'http://player.test'))
+      ..httpClientAdapter = server;
+    final session = RendererSession(
+        const CastDevice(
+            id: 'opaque', name: 'Kitchen', host: '', port: 0, isRenderer: true),
+        PlayerApiClient(dio: dio));
+    await expectLater(
+        session.load(CastMedia(
+            mediaId: 5,
+            url: Uri.parse('http://player.test/cast/T/stream'),
+            contentType: 'audio/mpeg',
+            title: 'Song')),
+        throwsA(isA<CastServerMessageException>()
+            .having((e) => e.message, 'message', text)));
+    await session.stop();
   });
 }

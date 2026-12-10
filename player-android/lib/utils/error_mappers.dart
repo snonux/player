@@ -12,6 +12,17 @@ import 'package:dio/dio.dart';
 // All functions are pure data-transformations: no widget state, no Riverpod
 // reads, no BuildContext — making them easy to unit-test in isolation.
 
+/// The server's own explanation from a failed response's JSON body (its
+/// `message` or `error` field), or null when the body carries none — e.g. a
+/// connectivity failure or a bare status code. Callers that have a better
+/// context-specific fallback than [dioErrorMessage]'s use this directly.
+String? serverErrorText(DioException e) {
+  final body = e.response?.data;
+  if (body is! Map<String, dynamic>) return null;
+  final msg = body['message'] as String? ?? body['error'] as String?;
+  return msg != null && msg.isNotEmpty ? msg : null;
+}
+
 /// Maps an exception thrown by any API call to a human-readable UI string.
 ///
 /// Prefers messages extracted from the [DioException] response body; falls
@@ -23,11 +34,8 @@ String dioErrorMessage(
   Map<int, String> statusFallbacks = const {},
 }) {
   // Prefer a human-readable message from the server's JSON response body.
-  final body = e.response?.data;
-  if (body is Map<String, dynamic>) {
-    final msg = body['message'] as String? ?? body['error'] as String?;
-    if (msg != null && msg.isNotEmpty) return msg;
-  }
+  final msg = serverErrorText(e);
+  if (msg != null) return msg;
 
   // Apply caller-specific status-code fallbacks (e.g. auth screens).
   final statusCode = e.response?.statusCode;

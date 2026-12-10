@@ -139,6 +139,14 @@ class CastException implements Exception {
   String toString() => 'CastException($message)';
 }
 
+/// The Player server refused a remote-playback command and explained why in
+/// listener-facing words (e.g. "set PUBLIC_URL" for DLNA speakers). Unlike a
+/// plain [CastException], whose text may be a receiver code, [message] is
+/// meant to be shown to the listener as-is.
+class CastServerMessageException extends CastException {
+  const CastServerMessageException(super.message);
+}
+
 /// One connection to a cast device running the Default Media Receiver.
 ///
 /// [start] connects, launches the receiver app, and joins it; [load] plays a

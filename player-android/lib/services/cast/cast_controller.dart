@@ -38,11 +38,15 @@ enum CastFailure {
 }
 
 class CastStartException implements Exception {
-  const CastStartException(this.failure);
+  const CastStartException(this.failure, {this.serverMessage});
 
   final CastFailure failure;
 
-  String get message => castFailureMessage(failure);
+  /// The server's own explanation, when it refused with one (e.g. DLNA
+  /// speakers need PUBLIC_URL); it is more useful than the generic text.
+  final String? serverMessage;
+
+  String get message => serverMessage ?? castFailureMessage(failure);
 
   @override
   String toString() => 'CastStartException(${failure.name})';
@@ -88,11 +92,16 @@ class ActiveCast {
 /// means the item finished on the receiver.
 @immutable
 class CastEnded {
-  const CastEnded({required this.identity, this.position, this.failure});
+  const CastEnded(
+      {required this.identity, this.position, this.failure, this.message});
 
   final String identity;
   final Duration? position;
   final CastFailure? failure;
+
+  /// The server's own explanation of [failure], when it gave one; shown to
+  /// the listener instead of the generic [castFailureMessage].
+  final String? message;
 }
 
 /// Owns at most one cast at a time, independent of any screen, so playback
@@ -239,11 +248,12 @@ class CastController extends ChangeNotifier {
             sleepTimer?.revision != sleepRevision) {
           await session.pause();
         }
-      } catch (_) {
+      } catch (error) {
         try {
           await session.stop();
         } catch (_) {}
-        throw const CastStartException(CastFailure.loadFailed);
+        throw CastStartException(CastFailure.loadFailed,
+            serverMessage: _serverMessage(error));
       }
       if (startRevision != _startRevision ||
           localGeneration != _coordinator.generation) {
@@ -415,8 +425,11 @@ class CastController extends ChangeNotifier {
       _occurrence = _newOccurrence();
       _lease?.updateSource(request);
       notifyListeners();
-    } catch (_) {
-      await _end(saveProgress: true, failure: CastFailure.loadFailed);
+    } catch (error) {
+      await _end(
+          saveProgress: true,
+          failure: CastFailure.loadFailed,
+          message: _serverMessage(error));
     } finally {
       _advancing = false;
     }
@@ -437,7 +450,16 @@ class CastController extends ChangeNotifier {
             .catchError((_) {}));
   }
 
-  Future<void> _end({required bool saveProgress, CastFailure? failure}) async {
+  /// Listener-facing text from a server refusal, or null for any other
+  /// error (receiver codes and transport errors keep the generic message).
+  static String? _serverMessage(Object error) =>
+      error is CastServerMessageException ? error.message : null;
+
+  /// [message] is the server's explanation of [failure], if any.
+  Future<void> _end(
+      {required bool saveProgress,
+      CastFailure? failure,
+      String? message}) async {
     final session = _session;
     final request = _request;
     final lease = _lease;
@@ -464,6 +486,7 @@ class CastController extends ChangeNotifier {
       identity: request.identity,
       position: position,
       failure: failure,
+      message: message,
     ));
     notifyListeners();
   }

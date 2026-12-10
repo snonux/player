@@ -15,6 +15,8 @@ class _Renderer implements RemotePlaybackSession {
   final closeSignal = Completer<void>();
   final loaded = <String>[];
   Completer<void>? loadGate;
+  // When set, the next load throws it (e.g. the server refused the speaker).
+  Object? loadError;
   final loadStarted = Completer<void>();
   @override
   CastMediaStatus lastStatus = CastMediaStatus.initial;
@@ -35,6 +37,8 @@ class _Renderer implements RemotePlaybackSession {
     loaded.add(media.title);
     if (!loadStarted.isCompleted) loadStarted.complete();
     await loadGate?.future;
+    final error = loadError;
+    if (error != null) throw error;
     lastStatus = CastMediaStatus(
         playerState: CastPlayerState.playing,
         position: position,
@@ -270,5 +274,59 @@ void main() {
     expect(coordinator.activeIdentity, isNull);
     controller.dispose();
     await session.updates.close();
+  });
+
+  group('server refusal text reaches the listener', () {
+    const text = 'Speaker playback is not set up.';
+    ServerPlaybackRequest request(int id) => ServerPlaybackRequest(
+        mediaId: id,
+        serverOrigin: 'http://player',
+        userId: 1,
+        sourceUri: Uri.parse('http://player/$id'),
+        title: 'Song $id');
+    CastController controllerFor(_Renderer session) => CastController(
+        coordinator: PlaybackSessionCoordinator(),
+        resolveMedia: (request, {required isVideo}) async => CastMedia(
+            url: request.sourceUri,
+            title: request.title,
+            contentType: 'audio/mpeg'),
+        startSession: (_) async => session);
+
+    test('when the first load is refused', () async {
+      final session = _Renderer()
+        ..loadError = const CastServerMessageException(text);
+      final controller = controllerFor(session);
+      await expectLater(
+          controller.start(
+              device: session.device,
+              request: request(5),
+              position: Duration.zero,
+              isVideo: false),
+          throwsA(isA<CastStartException>()
+              .having((e) => e.failure, 'failure', CastFailure.loadFailed)
+              .having((e) => e.message, 'message', text)));
+      controller.dispose();
+      await session.updates.close();
+    });
+
+    test('when a queue move is refused', () async {
+      final session = _Renderer();
+      final controller = controllerFor(session);
+      final first = request(5), second = request(6);
+      await controller.start(
+          device: session.device,
+          request: first,
+          position: Duration.zero,
+          isVideo: false,
+          rendererQueue: [first, second]);
+      session.loadError = const CastServerMessageException(text);
+      final ended = controller.ended.first;
+      await controller.moveRendererQueue(1);
+      final event = await ended;
+      expect(event.failure, CastFailure.loadFailed);
+      expect(event.message, text);
+      controller.dispose();
+      await session.updates.close();
+    });
   });
 }
