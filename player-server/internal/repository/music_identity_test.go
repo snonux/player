@@ -98,3 +98,35 @@ func TestListMusicIdentityConflicts_LookupError(t *testing.T) {
 		t.Fatal("want error when candidate media lookup fails")
 	}
 }
+
+// A merge whose kept row no longer exists must fail and roll back the
+// candidate delete and the conflict mark, not commit a half merge.
+func TestMergeMusicIdentity_MissingKeptRowRollsBack(t *testing.T) {
+	s := newTestStore(t)
+	t.Cleanup(func() { _ = s.Close() })
+	ctx := context.Background()
+	_, live := seedIdentityConflict(t, s)
+	list, err := s.ListMusicIdentityConflicts(ctx)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list = %v, %v", list, err)
+	}
+	cand, err := s.GetMediaByIDAny(ctx, live)
+	if err != nil || cand == nil {
+		t.Fatal(cand, err)
+	}
+	ghost := *cand
+	ghost.ID = 99999
+	err = s.MergeMusicIdentity(ctx, MusicIdentityMerge{
+		Keep: ghost, CandidateID: live, ConflictID: list[0].ID,
+		Resolution: "merge", ResolvedAt: time.Now().UTC(),
+	})
+	if err == nil {
+		t.Fatal("merge into a missing kept row succeeded")
+	}
+	if m, err := s.GetMediaByIDAny(ctx, live); err != nil || m == nil {
+		t.Fatalf("candidate must survive: %+v, %v", m, err)
+	}
+	if c, err := s.GetMusicIdentityConflict(ctx, list[0].ID); err != nil || c == nil || c.ResolvedAt != nil {
+		t.Fatalf("conflict must stay unresolved: %+v, %v", c, err)
+	}
+}

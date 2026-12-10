@@ -2005,6 +2005,9 @@ func (m *mockPingStore) ResolveMusicIdentityConflict(ctx context.Context, id int
 func (m *mockPingStore) GetMediaByIDAny(ctx context.Context, id int64) (*model.Media, error) {
 	return m.store.GetMediaByIDAny(ctx, id)
 }
+func (m *mockPingStore) MergeMusicIdentity(ctx context.Context, merge repository.MusicIdentityMerge) error {
+	return m.store.MergeMusicIdentity(ctx, merge)
+}
 func (m *mockPingStore) UpsertRadioBookmark(ctx context.Context, b *model.RadioBookmark) (*model.RadioBookmark, error) {
 	return m.store.UpsertRadioBookmark(ctx, b)
 }

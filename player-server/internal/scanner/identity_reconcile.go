@@ -167,14 +167,23 @@ func (s *FSScanner) reconcileMusicIdentity(ctx context.Context, ledger *identity
 }
 
 // MergeMovedAudio keeps keep.ID (and user state), adopts neu's path/metadata,
-// and removes the temporary neu row. neu must currently own the destination path.
+// and removes the temporary neu row. neu must currently own the destination
+// path. The delete and the update run in one transaction (MergeMusicIdentity):
+// either both happen or neither, so a failed merge can simply be retried.
 func MergeMovedAudio(ctx context.Context, store repository.ScannerStore, keep, neu model.Media) error {
+	return store.MergeMusicIdentity(ctx, repository.MusicIdentityMerge{
+		Keep:        AdoptMovedAudio(keep, neu),
+		CandidateID: neu.ID,
+	})
+}
+
+// AdoptMovedAudio returns keep moved onto neu's path with neu's file and
+// music metadata. Identity, play count and user state stay keep's; keep's
+// thumbnail is kept only when neu has none. The row is no longer trashed.
+func AdoptMovedAudio(keep, neu model.Media) model.Media {
 	thumb := neu.ThumbnailPath
 	if thumb == "" {
 		thumb = keep.ThumbnailPath
-	}
-	if err := store.HardDeleteMedia(ctx, neu.ID); err != nil {
-		return fmt.Errorf("identity drop temporary %d: %w", neu.ID, err)
 	}
 	keep.SetID = neu.SetID
 	keep.RelPath = neu.RelPath
@@ -191,8 +200,5 @@ func MergeMovedAudio(ctx context.Context, store repository.ScannerStore, keep, n
 	keep.ThumbnailPath = thumb
 	keep.Music = neu.Music
 	keep.DeletedAt = nil
-	if err := store.UpdateMedia(ctx, &keep); err != nil {
-		return fmt.Errorf("identity update %d → %s: %w", keep.ID, neu.RelPath, err)
-	}
-	return nil
+	return keep
 }

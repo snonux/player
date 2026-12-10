@@ -139,7 +139,18 @@ func (s *SQLite) GetMediaByIDAny(ctx context.Context, id int64) (*model.Media, e
 
 // UpdateMedia updates all mutable fields of a media record.
 func (s *SQLite) UpdateMedia(ctx context.Context, media *model.Media) error {
-	_, err := s.db.ExecContext(ctx,
+	if _, err := updateMediaRow(ctx, s.db, media); err != nil {
+		return fmt.Errorf("update media: %w", err)
+	}
+	return nil
+}
+
+// updateMediaRow writes all mutable fields of media through db or a
+// transaction, so MergeMusicIdentity can run the same update atomically.
+func updateMediaRow(ctx context.Context, ex interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, media *model.Media) (sql.Result, error) {
+	return ex.ExecContext(ctx,
 		`UPDATE media SET set_id = ?, rel_path = ?, file_name = ?, abs_path = ?, type = ?, duration = ?, codec = ?, resolution = ?, bitrate = ?, file_size_bytes = ?, width = ?, height = ?, exif_camera = ?, exif_lens = ?, exif_date = ?, exif_iso = ?, exif_f_number = ?, exif_exposure = ?, exif_focal_length = ?, thumbnail_path = ?, play_count = ?, deleted_at = ?, music = ? WHERE id = ?`,
 		media.SetID, media.RelPath, media.FileName, media.AbsPath, string(media.Type), media.Duration,
 		media.Codec, media.Resolution, media.Bitrate, media.FileSizeBytes,
@@ -148,10 +159,6 @@ func (s *SQLite) UpdateMedia(ctx context.Context, media *model.Media) error {
 		sqlNullString(media.ThumbnailPath),
 		media.PlayCount, sqlNullTime(media.DeletedAt), musicJSON(media.Music), media.ID,
 	)
-	if err != nil {
-		return fmt.Errorf("update media: %w", err)
-	}
-	return nil
 }
 
 // UpdateMediaThumbnail only patches the thumbnail_path field.

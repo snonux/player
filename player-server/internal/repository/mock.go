@@ -584,6 +584,15 @@ type MockMusicIdentityRepo struct {
 	GetMusicIdentityConflictFunc      func(ctx context.Context, id int64) (*model.MusicIdentityConflict, error)
 	ResolveMusicIdentityConflictFunc  func(ctx context.Context, id int64, resolution string, at time.Time) error
 	GetMediaByIDAnyFunc               func(ctx context.Context, id int64) (*model.Media, error)
+	MergeMusicIdentityFunc            func(ctx context.Context, merge MusicIdentityMerge) error
+}
+
+// MergeMusicIdentity calls MergeMusicIdentityFunc or returns nil.
+func (m *MockMusicIdentityRepo) MergeMusicIdentity(ctx context.Context, merge MusicIdentityMerge) error {
+	if m.MergeMusicIdentityFunc != nil {
+		return m.MergeMusicIdentityFunc(ctx, merge)
+	}
+	return nil
 }
 
 func (m *MockMusicIdentityRepo) ReplaceMusicIdentityConflicts(ctx context.Context, conflicts []model.MusicIdentityConflict) error {

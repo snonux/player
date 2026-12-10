@@ -100,9 +100,13 @@ type AuthServiceStore interface {
 }
 
 // ScannerStore is the subset of Store required by scanner.FSScanner.
+// MergeMusicIdentity is here because a moved-song merge (scanner and admin
+// conflict recovery) must drop the temporary row and move the kept one in
+// one transaction; two separate writes could lose the new row.
 type ScannerStore interface {
 	SetRepo
 	MediaRepo
+	MergeMusicIdentity(ctx context.Context, merge MusicIdentityMerge) error
 }
 
 // BrowseServiceStore is the subset of Store required by service.BrowseService.
