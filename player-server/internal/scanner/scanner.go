@@ -396,7 +396,7 @@ func (s *FSScanner) reconcileOrphans(ctx context.Context, existing map[string]mo
 // between scans. It runs only after r was read and found to hold at least
 // one set, so a disconnected mount never empties the library. A set
 // directory that cannot be checked for any reason other than "does not
-// exist and ignored paths are left alone. Podcast sets (IsPodcast, e.g. a
+// exist", and ignored paths are left alone. Podcast sets (IsPodcast, e.g. a
 // directory named "podcast") get no exemption: the podcast service that once
 // owned their rows was removed, so nothing else would ever retire them.
 func (s *FSScanner) reconcileVanishedSets(ctx context.Context, r scanRoot, visited map[string]bool, ledger *identityLedger) error {
