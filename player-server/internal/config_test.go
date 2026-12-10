@@ -267,6 +267,7 @@ func clearEnv() {
 		"JUKEBOX_ENABLED", "JUKEBOX_MPV_PATH",
 		"RADIO_BROWSER_URL", "RADIO_ALLOW_PRIVATE_NETWORKS",
 		"PODCAST_ALLOW_PRIVATE_NETWORKS",
+		"PUBLIC_URL",
 	} {
 		os.Unsetenv(k)
 	}
@@ -489,6 +490,40 @@ func TestLoadConfig_TranscodeMaxJobs(t *testing.T) {
 	if cfg, err = LoadConfig(); err != nil || cfg.TranscodeMaxJobs != 3 {
 		t.Fatalf("TRANSCODE_MAX_JOBS=3 -> %d, %v", cfg.TranscodeMaxJobs, err)
 	}
+}
+
+// TestLoadConfig_PublicURL: PUBLIC_URL is optional, loses a trailing slash,
+// and must be a plain http(s) base URL, because DLNA speakers are sent
+// stream URLs built from it.
+func TestLoadConfig_PublicURL(t *testing.T) {
+	clearEnv()
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.PublicURL != "" {
+		t.Fatalf("default PublicURL = %q, want empty", cfg.PublicURL)
+	}
+	for raw, want := range map[string]string{
+		"http://192.168.1.10:8080/":     "http://192.168.1.10:8080",
+		"https://player.example.org":    "https://player.example.org",
+		" https://example.org/player/ ": "https://example.org/player",
+	} {
+		clearEnv()
+		setEnvPairs(t, []envPair{{"PUBLIC_URL", raw}})
+		cfg, err = LoadConfig()
+		if err != nil || cfg.PublicURL != want {
+			t.Fatalf("PUBLIC_URL=%q -> %+v, %v; want %q", raw, cfg, err, want)
+		}
+	}
+	for _, raw := range []string{"ftp://example.org", "example.org:8080", "http://", "http://user:pw@example.org", "http://example.org/?a=1", "http://example.org/#x", "/relative"} {
+		clearEnv()
+		setEnvPairs(t, []envPair{{"PUBLIC_URL", raw}})
+		if _, err := LoadConfig(); err == nil || !strings.Contains(err.Error(), "PUBLIC_URL") {
+			t.Fatalf("PUBLIC_URL=%q accepted (err=%v)", raw, err)
+		}
+	}
+	clearEnv()
 }
 
 func TestLoadConfig_Radio(t *testing.T) {

@@ -71,8 +71,12 @@ type Server struct {
 	shareRenderer *web.SharePageRenderer
 	// castTickets signs the URLs a cast device streams from.
 	castTickets *auth.CastTicketSigner
-	logger      *slog.Logger
-	mw          *Middleware
+	// renderers discovers and controls DLNA/UPnP speakers. routesRenderer
+	// fills it with a real LAN manager; tests swap in a fake afterwards
+	// because the route closures read the field on every request.
+	renderers rendererController
+	logger    *slog.Logger
+	mw        *Middleware
 }
 
 // ServerServices groups the optional service dependencies used by route handlers.

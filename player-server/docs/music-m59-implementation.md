@@ -58,10 +58,13 @@ SOAP commands are never accepted. A device is exclusively claimed by an account
 until stop, with abandoned ownership reclaimable after two minutes without control/status calls. Media permission and audio content type are checked before load.
 The speaker receives an expiring existing cast-ticket URL for exactly that media
 and user, never cookies or bearer credentials; stream permission is checked again
-on every receiver request. Signed media URLs use the server request's scheme and
-Host; that address must be reachable from the receiver (localhost/emulator-only
-addresses and HTTPS reverse proxies whose internal scheme differs require a
-reachable deployment address). Original audio is served with its MIME type and
+on every receiver request. Signed media URLs are built from the operator's
+`PUBLIC_URL` (see `docs/configuration.md`), never from the request's scheme or
+Host header: the speaker, not the client, fetches the URL, so a client-chosen
+Host would let any signed-in account aim a speaker at an arbitrary host:port on
+its network. `PUBLIC_URL` must be reachable from the receiver; while it is
+unset a load answers `503` with a message naming the setting, before the
+speaker is claimed. Original audio is served with its MIME type and
 DIDL resource metadata; receiver codec support still applies. No silent arbitrary
 URL proxy or automatic lossy conversion is introduced.
 

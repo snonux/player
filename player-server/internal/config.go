@@ -107,6 +107,12 @@ type Config struct {
 	// and private addresses (a station on the home network). Off by
 	// default: station URLs come from a public directory.
 	RadioAllowPrivateNetworks bool
+	// PublicURL is the operator-configured base URL (scheme, host, port and
+	// optional path prefix, no trailing slash) under which other devices
+	// reach this server. DLNA speakers are sent stream URLs built from it,
+	// never from the request's Host header, which any client controls.
+	// Empty disables speaker (renderer) playback.
+	PublicURL string
 }
 
 // envInt reads an integer environment variable, validates it with the given check,
@@ -302,6 +308,25 @@ func loadRadioSettings(cfg *Config) error {
 	return envBool("RADIO_ALLOW_PRIVATE_NETWORKS", func(b bool) { cfg.RadioAllowPrivateNetworks = b })
 }
 
+// loadPublicURL reads PUBLIC_URL, the base URL other devices (DLNA
+// speakers) use to reach this server. It is optional; when set it must be a
+// plain http(s) URL with a host and no credentials, query or fragment, since
+// "/cast/<ticket>/stream" is appended to it verbatim. A trailing slash is
+// dropped so the join never produces "//".
+func loadPublicURL(cfg *Config) error {
+	raw := strings.TrimSpace(os.Getenv("PUBLIC_URL"))
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(raw, "#") {
+		return fmt.Errorf("invalid PUBLIC_URL: %q is no http(s) base URL such as http://192.168.1.10:8080", raw)
+	}
+	cfg.PublicURL = strings.TrimRight(raw, "/")
+	return nil
+}
+
 // loadCORSSettings reads comma-separated CORS origins from the environment.
 func loadCORSSettings(cfg *Config) {
 	if v := os.Getenv("PLAYER_CORS_ORIGINS"); v != "" {
@@ -361,6 +386,10 @@ func LoadConfig() (*Config, error) {
 	}
 
 	if err := loadRadioSettings(cfg); err != nil {
+		return nil, err
+	}
+
+	if err := loadPublicURL(cfg); err != nil {
 		return nil, err
 	}
 
