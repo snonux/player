@@ -310,6 +310,9 @@ func ParseLibraryIDs(raw string) ([]int64, error) {
 }
 
 // MusicAlbumsInLibraries builds albums after ACL and optional library filter.
+// An album groups songs by release or artist and title, so one album can
+// hold songs from several libraries; the filter keeps only the songs of the
+// selected libraries and drops albums left empty.
 func MusicAlbumsInLibraries(ctx context.Context, source CatalogSource, userID int64, libraryIDs []int64) ([]Album, error) {
 	albums, err := MusicAlbums(ctx, source, userID)
 	if err != nil {
@@ -328,24 +331,29 @@ func MusicAlbumsInLibraries(ctx context.Context, source CatalogSource, userID in
 	}
 	out := make([]Album, 0, len(albums))
 	for _, album := range albums {
-		songs := make([]model.Media, 0, len(album.Songs))
-		for _, song := range album.Songs {
-			if _, ok := allowed[song.SetID]; ok {
-				songs = append(songs, song)
-			}
+		if narrowAlbumToSets(&album, allowed) {
+			out = append(out, album)
 		}
-		if len(songs) == 0 {
-			continue
-		}
-		album.Songs = songs
-		album.SongCount = len(songs)
-		album.Duration = 0
-		album.ListeningStats = model.ListeningStats{}
-		for _, song := range songs {
-			album.Duration += song.Duration
-			album.ListeningStats.Add(song.ListeningStats)
-		}
-		out = append(out, album)
 	}
 	return out, nil
+}
+
+// narrowAlbumToSets keeps the album's songs whose set is allowed and reports
+// whether any remain. Every song-derived field (discs, credits, cover, added
+// time, totals) is rebuilt from the kept songs, so neither the album detail
+// nor the list (or the recently-added sort on AddedAt) shows a removed song.
+// Filtering preserves the canonical song order summarizeAlbum expects.
+func narrowAlbumToSets(album *Album, allowed map[int64]struct{}) bool {
+	songs := make([]model.Media, 0, len(album.Songs))
+	for _, song := range album.Songs {
+		if _, ok := allowed[song.SetID]; ok {
+			songs = append(songs, song)
+		}
+	}
+	if len(songs) == 0 {
+		return false
+	}
+	album.Songs = songs
+	summarizeAlbum(album)
+	return true
 }
