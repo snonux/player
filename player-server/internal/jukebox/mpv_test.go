@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -16,12 +17,16 @@ import (
 )
 
 // TestFakeMPVHelper is not a test: run as a child process it plays mpv's
-// IPC side, answering every request with success.
+// IPC side, answering every request with success. With
+// PLAYER_FAKE_MPV_STALL set to a duration, the reply to the first request
+// of each connection arrives that late, like an mpv that is busy for a
+// moment (the reply still comes, so a later read must skip it).
 func TestFakeMPVHelper(t *testing.T) {
 	socket := os.Getenv("PLAYER_FAKE_MPV_SOCKET")
 	if socket == "" {
 		t.Skip("helper process only")
 	}
+	stall, _ := time.ParseDuration(os.Getenv("PLAYER_FAKE_MPV_STALL"))
 	ln, err := net.Listen("unix", socket)
 	if err != nil {
 		os.Exit(2)
@@ -33,11 +38,16 @@ func TestFakeMPVHelper(t *testing.T) {
 		}
 		go func(c net.Conn) {
 			r := bufio.NewReader(c)
+			first := true
 			for {
 				line, err := r.ReadBytes('\n')
 				if err != nil {
 					return
 				}
+				if first && stall > 0 {
+					time.Sleep(stall)
+				}
+				first = false
 				var req struct {
 					RequestID int `json:"request_id"`
 				}
@@ -53,6 +63,13 @@ func TestFakeMPVHelper(t *testing.T) {
 
 func fakeMPV(t *testing.T) (*MPV, *[]int) {
 	t.Helper()
+	return fakeMPVStalling(t, 0)
+}
+
+// fakeMPVStalling is fakeMPV whose first reply per connection is delayed
+// by stall (0 = never).
+func fakeMPVStalling(t *testing.T, stall time.Duration) (*MPV, *[]int) {
+	t.Helper()
 	dir, err := os.MkdirTemp("", "mpv")
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +79,7 @@ func fakeMPV(t *testing.T) (*MPV, *[]int) {
 	m := &MPV{bin: os.Args[0], sock: filepath.Join(dir, "s")}
 	m.launch = func(socket string) (*exec.Cmd, error) {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestFakeMPVHelper$")
-		cmd.Env = append(os.Environ(), "PLAYER_FAKE_MPV_SOCKET="+socket)
+		cmd.Env = append(os.Environ(), "PLAYER_FAKE_MPV_SOCKET="+socket, "PLAYER_FAKE_MPV_STALL="+stall.String())
 		if err := cmd.Start(); err != nil {
 			return nil, err
 		}
@@ -113,5 +130,133 @@ func TestMPV_RestartsAfterProcessDies(t *testing.T) {
 	}
 	if zombie(first) {
 		t.Fatalf("dead mpv %d left as zombie", first)
+	}
+}
+
+func TestParseDevices(t *testing.T) {
+	def := []Device{{ID: "auto", Name: "Default"}}
+	cases := []struct {
+		name string
+		raw  any
+		want []Device
+	}{
+		{"not a list", false, def},
+		{"empty list", []any{}, def},
+		{"only malformed rows", []any{"x", map[string]any{"description": "no name"}}, def},
+		{"named rows", []any{
+			map[string]any{"name": "auto", "description": "Autoselect"},
+			map[string]any{"name": "alsa/hdmi"},
+		}, []Device{{ID: "auto", Name: "Autoselect"}, {ID: "alsa/hdmi", Name: "alsa/hdmi"}}},
+	}
+	for _, c := range cases {
+		got := parseDevices(c.raw)
+		if len(got) != len(c.want) {
+			t.Fatalf("%s: got %v, want %v", c.name, got, c.want)
+		}
+		for i := range got {
+			if got[i] != c.want[i] {
+				t.Fatalf("%s: got %v, want %v", c.name, got, c.want)
+			}
+		}
+	}
+}
+
+// 9w4: mpv refusing a property is a reply, not an I/O failure: Status and
+// Devices read it as empty instead of failing.
+func TestIsReplyError(t *testing.T) {
+	if !isReplyError(fmt.Errorf("wrapped: %w", &replyError{msg: "property unavailable"})) {
+		t.Fatal("wrapped reply error not recognised")
+	}
+	if isReplyError(os.ErrDeadlineExceeded) {
+		t.Fatal("timeout taken for an mpv reply")
+	}
+	if got := (&replyError{msg: "x"}).Error(); got != "mpv: x" {
+		t.Fatalf("Error() = %q", got)
+	}
+}
+
+// alive reports whether pid is a running, unreaped process.
+func alive(pid int) bool {
+	return syscall.Kill(pid, 0) == nil && !zombie(pid)
+}
+
+// 9w4: one timed-out status read is an I/O blip, not a dead mpv. Status
+// must report the error (not a zeroed idle state) and must not kill the
+// live process; the next poll skips the late reply and reads the truth.
+// Timing: the first read times out at 500ms, the late reply comes at
+// 700ms, inside the second request's deadline (1000ms).
+func TestMPV_StatusTimeoutKeepsProcess(t *testing.T) {
+	m, pids := fakeMPVStalling(t, 700*time.Millisecond)
+	m.ipcTimeout = 500 * time.Millisecond
+	ctx := context.Background()
+	if _, err := m.Status(ctx); err == nil {
+		t.Fatal("status with a timed-out read: want an error, got nil")
+	}
+	if len(*pids) != 1 || !alive((*pids)[0]) {
+		t.Fatalf("status poll killed or restarted mpv: pids=%v", *pids)
+	}
+	st, err := m.Status(ctx)
+	if err != nil {
+		t.Fatalf("status after the blip: %v", err)
+	}
+	if !st.Playing { // the fake answers pause=false
+		t.Fatalf("status after the blip: %+v", st)
+	}
+	if err := m.Play(ctx); err != nil {
+		t.Fatalf("play after the blip: %v", err)
+	}
+	if len(*pids) != 1 {
+		t.Fatalf("mpv started %d times, want 1", len(*pids))
+	}
+}
+
+// 9w4: the device poll follows the same rule as Status.
+func TestMPV_DevicesTimeoutKeepsProcess(t *testing.T) {
+	m, pids := fakeMPVStalling(t, 700*time.Millisecond)
+	m.ipcTimeout = 500 * time.Millisecond
+	ctx := context.Background()
+	if _, err := m.Devices(ctx); err == nil {
+		t.Fatal("devices with a timed-out read: want an error, got nil")
+	}
+	if len(*pids) != 1 || !alive((*pids)[0]) {
+		t.Fatalf("device poll killed or restarted mpv: pids=%v", *pids)
+	}
+	if _, err := m.Devices(ctx); err != nil {
+		t.Fatalf("devices after the blip: %v", err)
+	}
+	if len(*pids) != 1 {
+		t.Fatalf("mpv started %d times, want 1", len(*pids))
+	}
+}
+
+// 9w4 negative: a poll of a really dead mpv fails without restarting it,
+// and the next control command still restarts it (v44).
+func TestMPV_PollOfDeadProcessLeavesRestartToControl(t *testing.T) {
+	m, pids := fakeMPV(t)
+	ctx := context.Background()
+	if err := m.Play(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill((*pids)[0], syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if _, err := m.Status(ctx); err == nil {
+		t.Fatal("status of a dead mpv: want an error, got nil")
+	}
+	if len(*pids) != 1 {
+		t.Fatalf("status poll restarted mpv: pids=%v", *pids)
+	}
+	var err error
+	for i := 0; i < 3; i++ {
+		if err = m.Play(ctx); err == nil {
+			break
+		}
+	}
+	if err != nil {
+		t.Fatalf("play after mpv died: %v", err)
+	}
+	if len(*pids) != 2 {
+		t.Fatalf("mpv started %d times, want 2", len(*pids))
 	}
 }

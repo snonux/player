@@ -122,15 +122,47 @@ type Status struct {
 	Index      int      `json:"index"`
 	Devices    []Device `json:"devices"`
 	Revision   int64    `json:"revision"`
+	// Stale is true when the live poll of the output failed (e.g. an mpv
+	// read timed out). State, position and duration are then the last known
+	// values and Devices is empty; the request itself still succeeds, so a
+	// client keeps showing what it knew and polls again.
+	Stale bool `json:"stale,omitempty"`
 }
 
 // Snapshot returns status for a caller. canControl is decided by the caller.
+// A successful live poll updates the stored position, duration and playing
+// flag; a failed one leaves them untouched and marks the result Stale.
 func (e *Engine) Snapshot(ctx context.Context, canControl bool) (Status, error) {
 	if e == nil || !e.enabled {
 		return Status{}, ErrDisabled
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	st := e.baseStatusLocked(canControl)
+	live, ok := e.pollLocked(ctx, &st)
+	if !ok {
+		return st, nil
+	}
+	st.Position = live.Position
+	e.position = live.Position
+	if live.Duration > 0 {
+		st.Duration = live.Duration
+		e.duration = live.Duration
+	}
+	e.playing = live.Playing
+	if live.Playing {
+		st.State = "PLAYING"
+	} else if e.index >= 0 && len(e.queue) > 0 {
+		st.State = "PAUSED"
+	} else {
+		st.State = "STOPPED"
+	}
+	return st, nil
+}
+
+// baseStatusLocked builds a Status from the stored state alone. The caller
+// holds e.mu.
+func (e *Engine) baseStatusLocked(canControl bool) Status {
 	st := Status{
 		Enabled:    true,
 		CanControl: canControl,
@@ -150,30 +182,30 @@ func (e *Engine) Snapshot(ctx context.Context, canControl bool) (Status, error) 
 	} else if e.index >= 0 && len(e.queue) > 0 {
 		st.State = "PAUSED"
 	}
-	if e.adapter != nil {
-		if devices, err := e.adapter.Devices(ctx); err == nil {
-			st.Devices = devices
-		}
-		if live, err := e.adapter.Status(ctx); err == nil {
-			st.Position = live.Position
-			if live.Duration > 0 {
-				st.Duration = live.Duration
-			}
-			e.position = live.Position
-			if live.Duration > 0 {
-				e.duration = live.Duration
-			}
-			e.playing = live.Playing
-			if live.Playing {
-				st.State = "PLAYING"
-			} else if e.index >= 0 && len(e.queue) > 0 {
-				st.State = "PAUSED"
-			} else {
-				st.State = "STOPPED"
-			}
-		}
+	return st
+}
+
+// pollLocked asks the adapter for devices and transport state, filling
+// st.Devices. It reports false when there is no adapter or a poll failed;
+// a failure also sets st.Stale. A failed device poll skips the status poll:
+// the output is not answering, and a second timeout would hold e.mu twice
+// as long. The caller holds e.mu.
+func (e *Engine) pollLocked(ctx context.Context, st *Status) (State, bool) {
+	if e.adapter == nil {
+		return State{}, false
 	}
-	return st, nil
+	devices, err := e.adapter.Devices(ctx)
+	if err != nil {
+		st.Stale = true
+		return State{}, false
+	}
+	st.Devices = devices
+	live, err := e.adapter.Status(ctx)
+	if err != nil {
+		st.Stale = true
+		return State{}, false
+	}
+	return live, true
 }
 
 // Command is one remote control request.
@@ -449,42 +481,24 @@ func (e *Engine) playLocked(ctx context.Context) error {
 	return nil
 }
 
+// snapshotLocked is the status answered to a control command, while e.mu is
+// held. Unlike Snapshot it does not store the live values: the command just
+// set them, and an output that has not caught up yet must not undo that.
+// A failed poll returns the stored state marked Stale.
 func (e *Engine) snapshotLocked(ctx context.Context, canControl bool) (Status, error) {
-	// Duplicate of Snapshot body while already holding e.mu.
-	st := Status{
-		Enabled:    true,
-		CanControl: canControl,
-		Name:       "This server's speakers",
-		DeviceID:   DeviceID,
-		State:      "STOPPED",
-		Position:   e.position,
-		Duration:   e.duration,
-		Volume:     e.volume,
-		OutputID:   e.deviceID,
-		Queue:      append([]int64(nil), e.queue...),
-		Index:      e.index,
-		Revision:   e.revision,
+	st := e.baseStatusLocked(canControl)
+	live, ok := e.pollLocked(ctx, &st)
+	if !ok {
+		return st, nil
 	}
-	if e.playing {
+	st.Position = live.Position
+	if live.Duration > 0 {
+		st.Duration = live.Duration
+	}
+	if live.Playing {
 		st.State = "PLAYING"
 	} else if e.index >= 0 && len(e.queue) > 0 {
 		st.State = "PAUSED"
-	}
-	if e.adapter != nil {
-		if devices, err := e.adapter.Devices(ctx); err == nil {
-			st.Devices = devices
-		}
-		if live, err := e.adapter.Status(ctx); err == nil {
-			st.Position = live.Position
-			if live.Duration > 0 {
-				st.Duration = live.Duration
-			}
-			if live.Playing {
-				st.State = "PLAYING"
-			} else if e.index >= 0 && len(e.queue) > 0 {
-				st.State = "PAUSED"
-			}
-		}
 	}
 	return st, nil
 }
