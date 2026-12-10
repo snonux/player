@@ -33,6 +33,7 @@ All settings are environment variables. Unset variables use defaults.
 | `PLUGIN_DIR` | unset | directory | Directory of WASM plugins; unset disables plugins |
 | `LYRICS_PROVIDER_URL` | unset | http(s) URL without credentials or fragment | Optional external lyrics provider; unset disables provider lyrics |
 | `MUSIC_ENRICHMENT_URL` | unset | URL | Optional music metadata enrichment service; unset disables enrichment |
+| `PUBLIC_URL` | unset | http(s) base URL without credentials, query or fragment | Address under which DLNA/UPnP speakers reach this server (e.g. `http://192.168.1.10:8080`); speaker stream URLs are built from it, never from the request `Host`. Unset disables speaker playback: a renderer load answers `503` |
 
 **Important:** The K8s `Deployment` overrides `DB_PATH` to `/data/media.db` and `MEDIA_ROOT` to `/media` so the PVC mounts are used. Do not rely on the local defaults in a container.
 

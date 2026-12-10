@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
@@ -23,15 +24,25 @@ type rendererCommand struct {
 	Position  float64 `json:"position"`
 }
 
+// rendererController is the part of *renderer.Manager the handlers use.
+// It is an interface so tests can record the SOAP actions sent to a speaker
+// without SSDP discovery or a real device on the network.
+type rendererController interface {
+	Discover(ctx context.Context) ([]renderer.Device, error)
+	Command(id string, user int64, session string, revision int64, action string) error
+	Release(id string, user int64)
+	Action(ctx context.Context, id string, user int64, action string, args map[string]string) (map[string]string, error)
+}
+
 // routesRenderer keeps LAN discovery and control behind normal authentication.
 func (s *Server) routesRenderer() {
-	manager := renderer.New()
+	s.renderers = renderer.New()
 	// Serialize the revision check with the complete SetURI/Seek/Play SOAP
 	// sequence and Stop; a newer Stop cannot be overtaken by an older Play.
 	var control sync.Mutex
 	s.handleBoth(http.MethodGet, "/api/renderers", s.requireSession(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		devices, err := manager.Discover(r.Context())
+		devices, err := s.renderers.Discover(r.Context())
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Cannot search the server network for speakers"})
 			return
@@ -41,81 +52,118 @@ func (s *Server) routesRenderer() {
 	s.handleBoth(http.MethodPost, "/api/renderers/control", s.requireSession(func(w http.ResponseWriter, r *http.Request) {
 		control.Lock()
 		defer control.Unlock()
-		s.handleRendererControl(manager, w, r)
+		s.handleRendererControl(s.renderers, w, r)
 	}))
 }
 
-func (s *Server) handleRendererControl(manager *renderer.Manager, w http.ResponseWriter, r *http.Request) {
+// handleRendererControl validates a renderer command and dispatches it:
+// "load" starts a track on the speaker, everything else is a transport
+// action on the speaker the account already controls.
+func (s *Server) handleRendererControl(manager rendererController, w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	var command rendererCommand
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&command); err != nil {
-		badRequest(w, "invalid renderer command")
+	command, ok := decodeRendererCommand(w, r)
+	if !ok {
 		return
 	}
 	user := userIDFromContext(r)
-	if raw, err := hex.DecodeString(command.SessionID); err != nil || len(raw) != 16 || command.Revision < 1 || command.Revision > 9007199254740991 {
-		badRequest(w, "invalid renderer session")
-		return
-	}
-	if command.Position < 0 || command.Position > 7*24*3600 {
-		badRequest(w, "invalid position")
-		return
-	}
 	if command.Action == "load" {
-		if !requireService(w, s.media.Browse) {
-			return
-		}
-		media, err := s.media.Browse.StreamMedia(r.Context(), command.MediaID, user)
-		if err != nil || media == nil {
-			writeFileError(w, err)
-			return
-		}
-		stream, err := s.streamer.Open(r.Context(), media, false)
-		if err != nil {
-			writeFileError(w, err)
-			return
-		}
-		contentType := stream.ContentType
-		_ = stream.File.Close()
-		if !strings.HasPrefix(contentType, "audio/") {
-			badRequest(w, "Choose an audio track for this speaker")
-			return
-		}
-		if err = manager.Command(command.DeviceID, user, command.SessionID, command.Revision, "load"); err != nil {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-			return
-		}
-		ticket, _ := s.castTickets.Issue(user, command.MediaID, castTicketTTL)
-		scheme := "http"
-		if r.TLS != nil {
-			scheme = "https"
-		}
-		uri := scheme + "://" + r.Host + "/cast/" + ticket + "/stream"
-		// Ticket-scoped media URLs are the only URLs sent to LAN devices. In
-		// particular no cookie, bearer token, client URL or proxy header is forwarded.
-		metadata := `<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>` + rendererXML(media.FileName) + `</dc:title><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo="http-get:*:` + rendererXML(contentType) + `:*">` + rendererXML(uri) + `</res></item></DIDL-Lite>`
-		_, err = manager.Action(r.Context(), command.DeviceID, user, "SetAVTransportURI", map[string]string{"CurrentURI": uri, "CurrentURIMetaData": metadata})
-		if err == nil && command.Position > 0 {
-			_, err = manager.Action(r.Context(), command.DeviceID, user, "Seek", map[string]string{"Unit": "REL_TIME", "Target": rendererTime(command.Position)})
-		}
-		if err == nil {
-			_, err = manager.Action(r.Context(), command.DeviceID, user, "Play", map[string]string{"Speed": "1"})
-		}
-		if err != nil {
-			_, _ = manager.Action(r.Context(), command.DeviceID, user, "Stop", nil)
-			manager.Release(command.DeviceID, user)
-			rendererError(w)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"state": "PLAYING", "duration": media.Duration})
+		s.handleRendererLoad(manager, w, r, user, command)
 		return
 	}
 	if err := manager.Command(command.DeviceID, user, command.SessionID, command.Revision, command.Action); err != nil {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	}
+	handleRendererTransport(manager, w, r, user, command)
+}
+
+// decodeRendererCommand reads and bounds-checks the JSON command, writing a
+// 400 and returning false when it is malformed.
+func decodeRendererCommand(w http.ResponseWriter, r *http.Request) (rendererCommand, bool) {
+	var command rendererCommand
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&command); err != nil {
+		badRequest(w, "invalid renderer command")
+		return command, false
+	}
+	if raw, err := hex.DecodeString(command.SessionID); err != nil || len(raw) != 16 || command.Revision < 1 || command.Revision > 9007199254740991 {
+		badRequest(w, "invalid renderer session")
+		return command, false
+	}
+	if command.Position < 0 || command.Position > 7*24*3600 {
+		badRequest(w, "invalid position")
+		return command, false
+	}
+	return command, true
+}
+
+// handleRendererLoad claims the speaker and makes it fetch the track from a
+// ticket-scoped /cast/ URL. The URL is built from the operator's PUBLIC_URL
+// only: the speaker, not the browser, fetches it, so a Host header chosen by
+// a signed-in client would aim the speaker at any host:port on its network.
+// Without PUBLIC_URL the load fails before the speaker is claimed.
+func (s *Server) handleRendererLoad(manager rendererController, w http.ResponseWriter, r *http.Request, user int64, command rendererCommand) {
+	if s.cfg.PublicURL == "" {
+		writeError(w, http.StatusServiceUnavailable, "Speaker playback is not set up: the server administrator must set PUBLIC_URL to the address speakers use to reach this server.")
+		return
+	}
+	if !requireService(w, s.media.Browse) {
+		return
+	}
+	media, err := s.media.Browse.StreamMedia(r.Context(), command.MediaID, user)
+	if err != nil || media == nil {
+		writeFileError(w, err)
+		return
+	}
+	stream, err := s.streamer.Open(r.Context(), media, false)
+	if err != nil {
+		writeFileError(w, err)
+		return
+	}
+	contentType := stream.ContentType
+	_ = stream.File.Close()
+	if !strings.HasPrefix(contentType, "audio/") {
+		badRequest(w, "Choose an audio track for this speaker")
+		return
+	}
+	if err = manager.Command(command.DeviceID, user, command.SessionID, command.Revision, "load"); err != nil {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	}
+	ticket, _ := s.castTickets.Issue(user, command.MediaID, castTicketTTL)
+	// Ticket-scoped media URLs are the only URLs sent to LAN devices. In
+	// particular no cookie, bearer token, client URL, Host or proxy header
+	// is forwarded.
+	uri := s.cfg.PublicURL + "/cast/" + ticket + "/stream"
+	metadata := `<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>` + rendererXML(media.FileName) + `</dc:title><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo="http-get:*:` + rendererXML(contentType) + `:*">` + rendererXML(uri) + `</res></item></DIDL-Lite>`
+	if err = startRendererPlayback(r.Context(), manager, user, command, uri, metadata); err != nil {
+		rendererError(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"state": "PLAYING", "duration": media.Duration})
+}
+
+// startRendererPlayback sends SetAVTransportURI, an optional Seek and Play.
+// On any failure it stops and releases the speaker so it is free again.
+func startRendererPlayback(ctx context.Context, manager rendererController, user int64, command rendererCommand, uri, metadata string) error {
+	_, err := manager.Action(ctx, command.DeviceID, user, "SetAVTransportURI", map[string]string{"CurrentURI": uri, "CurrentURIMetaData": metadata})
+	if err == nil && command.Position > 0 {
+		_, err = manager.Action(ctx, command.DeviceID, user, "Seek", map[string]string{"Unit": "REL_TIME", "Target": rendererTime(command.Position)})
+	}
+	if err == nil {
+		_, err = manager.Action(ctx, command.DeviceID, user, "Play", map[string]string{"Speed": "1"})
+	}
+	if err != nil {
+		_, _ = manager.Action(ctx, command.DeviceID, user, "Stop", nil)
+		manager.Release(command.DeviceID, user)
+	}
+	return err
+}
+
+// handleRendererTransport runs play/pause/stop/seek/status on a speaker the
+// account has already claimed (manager.Command succeeded).
+func handleRendererTransport(manager rendererController, w http.ResponseWriter, r *http.Request, user int64, command rendererCommand) {
 	var action string
 	var args map[string]string
 	switch command.Action {
@@ -130,17 +178,7 @@ func (s *Server) handleRendererControl(manager *renderer.Manager, w http.Respons
 		action = "Seek"
 		args = map[string]string{"Unit": "REL_TIME", "Target": rendererTime(command.Position)}
 	case "status":
-		position, err := manager.Action(r.Context(), command.DeviceID, user, "GetPositionInfo", nil)
-		if err != nil {
-			rendererError(w)
-			return
-		}
-		state, err := manager.Action(r.Context(), command.DeviceID, user, "GetTransportInfo", nil)
-		if err != nil {
-			rendererError(w)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"state": state["CurrentTransportState"], "position": rendererSeconds(position["RelTime"]), "duration": rendererSeconds(position["TrackDuration"])})
+		writeRendererStatus(manager, w, r, user, command.DeviceID)
 		return
 	default:
 		badRequest(w, "unknown renderer action")
@@ -155,6 +193,21 @@ func (s *Server) handleRendererControl(manager *renderer.Manager, w http.Respons
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// writeRendererStatus reports the speaker's transport state and position.
+func writeRendererStatus(manager rendererController, w http.ResponseWriter, r *http.Request, user int64, device string) {
+	position, err := manager.Action(r.Context(), device, user, "GetPositionInfo", nil)
+	if err != nil {
+		rendererError(w)
+		return
+	}
+	state, err := manager.Action(r.Context(), device, user, "GetTransportInfo", nil)
+	if err != nil {
+		rendererError(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"state": state["CurrentTransportState"], "position": rendererSeconds(position["RelTime"]), "duration": rendererSeconds(position["TrackDuration"])})
 }
 
 func rendererError(w http.ResponseWriter) {
