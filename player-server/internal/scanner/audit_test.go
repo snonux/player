@@ -83,6 +83,22 @@ func activePaths(t *testing.T, store *repository.SQLite) map[string]bool {
 	return got
 }
 
+// podcastSetExists reports whether the store holds a set flagged IsPodcast,
+// so a test can prove it exercises the podcast case.
+func podcastSetExists(t *testing.T, store *repository.SQLite) bool {
+	t.Helper()
+	sets, err := store.ListSets(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, set := range sets {
+		if set.IsPodcast {
+			return true
+		}
+	}
+	return false
+}
+
 // B11: rows of a set directory that was deleted or renamed are retired by
 // a full scan, but an empty or unreadable root (a disconnected mount)
 // retires nothing.
@@ -105,6 +121,30 @@ func TestScan_VanishedSetDirectory(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got := activePaths(t, store); got["a.mp4"] || !got["b.mp4"] || !got["c.mp4"] {
+			t.Fatalf("active rows %v", got)
+		}
+	})
+	// aw4: a directory named "podcast" becomes a set with IsPodcast. The
+	// podcast service that once owned those rows is gone, so the set is
+	// retired like any other once its directory is deleted.
+	t.Run("deleted podcast set", func(t *testing.T) {
+		root := t.TempDir()
+		touch(t, filepath.Join(root, "podcast", "ep.mp3"))
+		touch(t, filepath.Join(root, "keep", "b.mp4"))
+		s, store := auditScanner(t, root, meta)
+		if err := s.Scan(ctx, root, nil); err != nil {
+			t.Fatal(err)
+		}
+		if !podcastSetExists(t, store) {
+			t.Fatal("scan did not mark the podcast directory as a podcast set")
+		}
+		if err := os.RemoveAll(filepath.Join(root, "podcast")); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Scan(ctx, root, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := activePaths(t, store); got["ep.mp3"] || !got["b.mp4"] {
 			t.Fatalf("active rows %v", got)
 		}
 	})
