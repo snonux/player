@@ -163,6 +163,69 @@ void main() {
       expect(find.byKey(const Key('admin_identity_tile_7')), findsNothing);
     });
 
+    // pw4: the server sends one path per candidate id, empty when that
+    // candidate is gone or in Trash. Such a candidate must get a plain
+    // label and no merge action; the other candidate keeps its own path.
+    testWidgets('missing candidate gets a label and no merge action',
+        (tester) async {
+      final client = _FakeApiClient()
+        ..conflictsResult = [
+          const MusicIdentityConflict(
+            id: 8,
+            libraryId: 1,
+            missingMediaId: 100,
+            candidateMediaIds: [200, 201],
+            missingPath: 'old/song.mp3',
+            candidatePaths: ['', 'new/b.mp3'],
+          ),
+        ];
+      await _pump(tester, client);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('admin_identity_tile_8')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('admin_identity_merge_8_200')), findsNothing);
+      expect(find.byKey(const Key('admin_identity_missing_8_200')),
+          findsOneWidget);
+      expect(find.text('Candidate 1 (#200) is missing or in Trash'),
+          findsOneWidget);
+      expect(find.text('Merge → new/b.mp3'), findsOneWidget);
+      expect(find.textContaining('Candidates: #200 (missing), new/b.mp3'),
+          findsOneWidget);
+      expect(find.byKey(const Key('admin_identity_keep_8')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('admin_identity_merge_8_201')));
+      await tester.pumpAndSettle();
+      expect(client.resolvedCandidate, 201);
+    });
+
+    // pw4: an older server skipped missing rows, so paths and ids differ in
+    // length. Zipping by index would label a merge with another file's path;
+    // label every candidate by its id instead.
+    testWidgets('mismatched path count labels candidates by id',
+        (tester) async {
+      final client = _FakeApiClient()
+        ..conflictsResult = [
+          const MusicIdentityConflict(
+            id: 9,
+            libraryId: 1,
+            missingMediaId: 100,
+            candidateMediaIds: [200, 201],
+            missingPath: 'old/song.mp3',
+            candidatePaths: ['new/b.mp3'],
+          ),
+        ];
+      await _pump(tester, client);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('admin_identity_tile_9')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Merge → #200'), findsOneWidget);
+      expect(find.text('Merge → #201'), findsOneWidget);
+      expect(find.textContaining('new/b.mp3'), findsNothing);
+      expect(find.textContaining('Candidates: #200, #201'), findsOneWidget);
+    });
+
     testWidgets('resolve failure shows snackbar and keeps tile',
         (tester) async {
       final client = _FakeApiClient()
@@ -202,6 +265,17 @@ void main() {
       });
       expect(conflict.candidateMediaIds, [10, 11]);
       expect(conflict.candidatePaths, ['b.mp3', 'c.mp3']);
+    });
+
+    test('keeps empty candidate_paths slots aligned with ids', () {
+      final conflict = MusicIdentityConflict.fromJson({
+        'id': 1,
+        'library_id': 2,
+        'missing_media_id': 3,
+        'candidate_media_ids': '[10, 11, 12]',
+        'candidate_paths': ['', 'c.mp3', null],
+      });
+      expect(conflict.candidatePaths, ['', 'c.mp3', '']);
     });
   });
 
