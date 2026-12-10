@@ -223,7 +223,7 @@ export const german = {
   "Playlist folder": "Wiedergabelistenordner",
   "Library root (Player exports)": "Mediathekverzeichnis (Player-Exporte)",
   "Follow source changes": "Quelländerungen folgen",
-  "Music library": "Musikmediathek",
+  "Music library": "Mediathek",
   "Choose a library": "Mediathek wählen",
   "Stop following": "Nicht mehr folgen",
   "Sync playlist": "Wiedergabeliste synchronisieren",
