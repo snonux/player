@@ -2,7 +2,9 @@ package jukebox_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"git.buetow.org/player/player-server/internal/jukebox"
@@ -120,6 +122,113 @@ func TestEngine_QueueAppendAndPathConfine(t *testing.T) {
 	}
 	if len(fake.Loads) != 0 {
 		t.Fatalf("escaped load: %v", fake.Loads)
+	}
+	// The rejected load must not leave the bad id in the queue (8w4).
+	st, err = e.Snapshot(context.Background(), true)
+	if err != nil || !slices.Equal(st.Queue, []int64{1, 2, 3, 4}) || st.Index != 0 {
+		t.Fatalf("queue after rejected load: queue=%v index=%d err=%v", st.Queue, st.Index, err)
+	}
+}
+
+// failingLoadAdapter is a FakeAdapter whose Load always fails, standing in
+// for mpv refusing a file.
+type failingLoadAdapter struct{ *jukebox.FakeAdapter }
+
+var errLoadFailed = errors.New("mpv refused the file")
+
+func (failingLoadAdapter) Load(context.Context, string, float64) error { return errLoadFailed }
+
+// TestEngine_FailedLoadKeepsQueue checks every branch of a load: when the
+// track is rejected (bad path, resolve error, adapter Load error) the queue
+// and index stay as they were before the command.
+func TestEngine_FailedLoadKeepsQueue(t *testing.T) {
+	root := t.TempDir()
+	resolve := func(_ context.Context, mediaID, _ int64) (string, float64, error) {
+		switch mediaID {
+		case 99:
+			return "/etc/passwd", 1, nil
+		case 98:
+			return "", 0, errResolve
+		}
+		return filepath.Join(root, "ok.flac"), 10, nil
+	}
+	cases := []struct {
+		name    string
+		adapter jukebox.Adapter
+		cmd     jukebox.Command
+		want    error
+	}{
+		{"single id bad path", nil, jukebox.Command{MediaID: 99}, jukebox.ErrBadPath},
+		{"single id resolve error", nil, jukebox.Command{MediaID: 98}, errResolve},
+		{"id outside list", nil, jukebox.Command{MediaID: 99, MediaIDs: []int64{5, 6}}, jukebox.ErrBadPath},
+		{"id inside list", nil, jukebox.Command{MediaID: 99, MediaIDs: []int64{5, 99}}, jukebox.ErrBadPath},
+		{"list with index", nil, jukebox.Command{MediaIDs: []int64{5, 99}, Index: 1}, jukebox.ErrBadPath},
+		{"index into queue", nil, jukebox.Command{Index: 2}, jukebox.ErrBadPath},
+		{"index out of range", nil, jukebox.Command{Index: 7}, jukebox.ErrBadIndex},
+		{"adapter load fails", failingLoadAdapter{jukebox.NewFake()}, jukebox.Command{MediaID: 5}, errLoadFailed},
+		{"adapter load fails on list", failingLoadAdapter{jukebox.NewFake()}, jukebox.Command{MediaIDs: []int64{5, 6}}, errLoadFailed},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter := tc.adapter
+			if adapter == nil {
+				adapter = jukebox.NewFake()
+			}
+			e := jukebox.New(jukebox.Options{
+				Enabled: true, AdminOnly: true, Adapter: adapter, MediaRoot: root, Resolve: resolve,
+			})
+			base := jukebox.Command{UserID: 1, IsAdmin: true, SessionID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Revision: 1}
+			setup := base
+			setup.Action, setup.MediaIDs = "set_queue", []int64{1, 2, 99}
+			if _, err := e.Control(context.Background(), setup); err != nil {
+				t.Fatalf("set_queue: %v", err)
+			}
+			load := tc.cmd
+			load.UserID, load.IsAdmin, load.SessionID, load.Revision, load.Action = base.UserID, true, base.SessionID, 2, "load"
+			if _, err := e.Control(context.Background(), load); !errors.Is(err, tc.want) {
+				t.Fatalf("load: got %v, want %v", err, tc.want)
+			}
+			st, err := e.Snapshot(context.Background(), true)
+			if err != nil || !slices.Equal(st.Queue, []int64{1, 2, 99}) || st.Index != 0 || st.State == "PLAYING" {
+				t.Fatalf("state after failed load: queue=%v index=%d state=%s err=%v", st.Queue, st.Index, st.State, err)
+			}
+		})
+	}
+}
+
+var errResolve = errors.New("media not found")
+
+// TestEngine_LoadCommitsQueue is the positive counterpart: a load that
+// succeeds replaces the queue and index as requested.
+func TestEngine_LoadCommitsQueue(t *testing.T) {
+	root := t.TempDir()
+	e := jukebox.New(jukebox.Options{
+		Enabled: true, AdminOnly: true, Adapter: jukebox.NewFake(), MediaRoot: root,
+		Resolve: func(context.Context, int64, int64) (string, float64, error) {
+			return filepath.Join(root, "ok.flac"), 10, nil
+		},
+	})
+	cmd := jukebox.Command{UserID: 1, IsAdmin: true, SessionID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Revision: 1, Action: "load"}
+	steps := []struct {
+		mediaID   int64
+		mediaIDs  []int64
+		index     int
+		wantQueue []int64
+		wantIndex int
+	}{
+		{7, nil, 0, []int64{7}, 0},
+		{0, []int64{1, 2, 3}, 2, []int64{1, 2, 3}, 2},
+		{0, nil, 1, []int64{1, 2, 3}, 1},
+		{0, nil, -1, []int64{1, 2, 3}, 1},
+		{3, []int64{1, 2, 3}, 0, []int64{1, 2, 3}, 2},
+		{9, []int64{1, 2}, 0, []int64{9, 1, 2}, 0},
+	}
+	for i, s := range steps {
+		cmd.MediaID, cmd.MediaIDs, cmd.Index = s.mediaID, s.mediaIDs, s.index
+		st, err := e.Control(context.Background(), cmd)
+		if err != nil || !slices.Equal(st.Queue, s.wantQueue) || st.Index != s.wantIndex || st.State != "PLAYING" {
+			t.Fatalf("step %d: queue=%v index=%d state=%s err=%v", i, st.Queue, st.Index, st.State, err)
+		}
 	}
 }
 
