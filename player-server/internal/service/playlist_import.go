@@ -4,12 +4,14 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"unicode"
@@ -135,7 +137,11 @@ func (s *PlaylistService) refreshSource(ctx context.Context, p model.Playlist) e
 		return ctx.Err()
 	}
 	if err != nil {
-		if _, expected := err.(*apiError); !expected {
+		// Source errors (apiError, ImportLibraryConflict) carry an HTTP
+		// status and mark the binding unavailable; anything else is a
+		// store failure and aborts.
+		var expected interface{ HTTPStatus() int }
+		if !errors.As(err, &expected) {
 			return err
 		}
 		p.Source.Status = "unavailable"
@@ -169,12 +175,33 @@ var (
 	// errInvalidImportSource never says whether a file exists in a set the
 	// caller cannot read.
 	errInvalidImportSource = &apiError{msg: "Source unavailable. Choose a readable UTF-8 M3U or M3U8 file inside a set you can access.", status: http.StatusBadRequest}
-	// errAmbiguousImportSource: two libraries may hold sets with the same
-	// RootPath, so one relative path can name two different files. Picking
-	// whichever set ListSets returns first would import a file the caller
-	// did not choose; the caller must name library_id instead.
-	errAmbiguousImportSource = &apiError{msg: "This playlist file exists in more than one music library you can access. Choose the library to import it from.", status: http.StatusConflict}
 )
+
+// ambiguousImportMessage explains an ImportLibraryConflict to the user.
+const ambiguousImportMessage = "This playlist file exists in more than one music library you can access. Choose the library to import it from."
+
+// ImportLibrary names one music library a conflicting M3U path exists in.
+type ImportLibrary struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// ImportLibraryConflict is the 409 for an M3U path held by more than one
+// library the caller can read. Two libraries may hold sets with the same
+// RootPath, so one relative path can name two different files; picking
+// whichever set ListSets returns first would import a file the caller did
+// not choose. Libraries lists only the libraries holding the file (ordered
+// by id) so clients can offer them and retry with library_id. Every listed
+// library holds a set the caller can read, so its name discloses nothing new.
+type ImportLibraryConflict struct {
+	Libraries []ImportLibrary
+}
+
+// Error returns the user-facing conflict message.
+func (e *ImportLibraryConflict) Error() string { return ambiguousImportMessage }
+
+// HTTPStatus maps the conflict to 409.
+func (e *ImportLibraryConflict) HTTPStatus() int { return http.StatusConflict }
 
 // readM3U reads the source from the single accessible set that holds it and
 // matches its entries against the caller's songs of that same library. It
@@ -259,8 +286,31 @@ func (s *PlaylistService) findImportSet(ctx context.Context, sets []model.Set, s
 	case 1:
 		return found[0], setLibrary, nil
 	default:
-		return importSet{}, nil, errAmbiguousImportSource
+		return importSet{}, nil, s.importLibraryConflict(ctx, found)
 	}
+}
+
+// importLibraryConflict lists the libraries of the matching sets, ordered by
+// id, with their names. A library without a stored name (a legacy set has
+// id 0) is listed with an empty name; clients fall back to a generic label.
+func (s *PlaylistService) importLibraryConflict(ctx context.Context, found []importSet) error {
+	libs, _ := s.repo.(musicLibraryGetter)
+	conflict := &ImportLibraryConflict{}
+	for _, f := range found {
+		entry := ImportLibrary{ID: f.library}
+		if libs != nil && f.library != 0 {
+			lib, err := libs.GetMusicLibrary(ctx, f.library)
+			if err != nil {
+				return err
+			}
+			if lib != nil {
+				entry.Name = lib.Name
+			}
+		}
+		conflict.Libraries = append(conflict.Libraries, entry)
+	}
+	sort.Slice(conflict.Libraries, func(i, j int) bool { return conflict.Libraries[i].ID < conflict.Libraries[j].ID })
+	return conflict
 }
 
 // readM3UFile reads the source through an os.Root opened on the set, after

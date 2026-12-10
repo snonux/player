@@ -251,6 +251,13 @@ func TestM3UImport_AmbiguousAcrossLibraries(t *testing.T) {
 	if !errors.As(err, &status) || status.HTTPStatus() != 409 {
 		t.Fatalf("ambiguous import = %+v, %v; want a 409 conflict", got, err)
 	}
+	// qw4: the conflict names exactly the libraries holding the file, so
+	// clients can offer them as choices.
+	var conflict *ImportLibraryConflict
+	if !errors.As(err, &conflict) || len(conflict.Libraries) != 2 ||
+		conflict.Libraries[0].ID != f.libA || conflict.Libraries[1].ID != f.libB || conflict.Libraries[1].Name != "B" || conflict.Libraries[0].Name == "" {
+		t.Fatalf("conflict libraries = %+v; want A then B", conflict)
+	}
 
 	for lib, want := range map[int64]int64{f.libA: songA, f.libB: songB} {
 		req := PlaylistImportRequest{Path: "Rock/list.m3u", Base: "folder", Preview: true, LibraryID: lib, Follow: true}

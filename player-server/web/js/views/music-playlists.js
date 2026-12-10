@@ -248,18 +248,28 @@ function exportPlaylist(p,current){
  };
 }
 
+// importPlaylist previews, then imports, a server-local M3U file. When the
+// path exists in more than one readable library the server answers 409 with
+// those libraries; the dialog then shows them as a required choice and every
+// later request names library_id. Editing the path drops that choice.
 function importPlaylist(current){
- const {modal,close,alive}=dialog('Import M3U',html`<form><label>Server library path<input name="path" required aria-label="Server library path" placeholder="Music/lists/trip.m3u8"></label><p>Choose a server file inside a set you can access. This does not upload a file from this device.</p><label>Paths relative to<select name="base" aria-label="Paths relative to"><option value="folder">Playlist folder</option><option value="library">Library root (Player exports)</option></select></label><label><input type="checkbox" name="follow"> Follow source changes</label><p>One-time import is editable. Following replaces songs on library rescans and when the owner opens playlists; stop following to edit songs. Name, comment and sharing stay manual.</p><div data-summary role="status"></div><div class="playlist-actions"><button class="btn" type="button" data-cancel>Cancel</button><button class="btn btn-primary" type="submit">Preview import</button></div></form>`);
+ const {modal,close,alive}=dialog('Import M3U',html`<form><label>Server library path<input name="path" required aria-label="Server library path" placeholder="Music/lists/trip.m3u8"></label><p>Choose a server file inside a set you can access. This does not upload a file from this device.</p><label>Paths relative to<select name="base" aria-label="Paths relative to"><option value="folder">Playlist folder</option><option value="library">Library root (Player exports)</option></select></label><label data-library hidden>Music library<select name="library" aria-label="Music library"></select></label><label><input type="checkbox" name="follow"> Follow source changes</label><p>One-time import is editable. Following replaces songs on library rescans and when the owner opens playlists; stop following to edit songs. Name, comment and sharing stay manual.</p><div data-summary role="status"></div><div class="playlist-actions"><button class="btn" type="button" data-cancel>Cancel</button><button class="btn btn-primary" type="submit">Preview import</button></div></form>`);
  const form=modal.querySelector('form'),button=form.querySelector('[type=submit]'),summary=form.querySelector('[data-summary]');let preview=null,busy=false;
  const invalidate=()=>{preview=null;summary.textContent='';button.textContent=t('Preview import');};
- form.oninput=invalidate;form.onchange=invalidate;
+ const chooser=form.querySelector('[data-library]'),library=form.elements.library;
+ const hideLibraries=()=>{chooser.hidden=true;library.required=false;library.value='';library.innerHTML='';};
+ const showLibraries=libs=>{library.innerHTML=html`<option value="">Choose a library</option>`+libs.map(l=>`<option value="${Number(l.id)}">${esc(l.name||`Library ${l.id}`)}</option>`).join('');library.required=true;chooser.hidden=false;library.disabled=false;library.focus();};
+ const edited=event=>{if(event?.target?.name==='path')hideLibraries();invalidate();};
+ form.oninput=edited;form.onchange=edited;
  form.onsubmit=async event=>{
-  event.preventDefault();if(busy)return;busy=true;button.disabled=true;
+  event.preventDefault();if(busy)return;busy=true;button.disabled=true;let conflict=null;
   const body={path:form.elements.path.value.trim(),base:form.elements.base.value,follow:form.elements.follow.checked,preview:!preview,fingerprint:preview?.fingerprint||''};
+  if(!chooser.hidden&&library.value)body.library_id=Number(library.value);
   form.querySelectorAll('input,select').forEach(e=>e.disabled=true);modal.querySelector('[data-error]').textContent='';button.textContent=preview?t('Importing…'):t('Reading source…');
   try{const result=await API.importPlaylist(body);if(!alive()||!current())return;if(result.playlist){close();toast(body.follow?'Playlist imported; following source changes.':'Playlist imported.','success');open(result.playlist.playlist_id);return;}preview=result;summary.innerHTML=html`<p class="playlist-comment">${esc(result.name)}</p><p>${result.available} songs · ${result.unavailable} unavailable · ${result.rejected} unsafe entries skipped.</p>${result.unavailable_lines.length?html`<p>Unavailable source lines: ${result.unavailable_lines.join(', ')}${result.unavailable>result.unavailable_lines.length?'…':''}. Missing and inaccessible songs are skipped.</p>`:''}<p>${body.follow?'Ongoing sync: source changes replace this playlist’s songs.':'One-time import: later source changes do not change this playlist.'}</p>`;}
-  catch(e){if(alive()&&current()){invalidate();modal.querySelector('[data-error]').textContent=e.message||'Could not import playlist. Check your connection.';}}
-  finally{if(alive()){busy=false;button.disabled=false;form.querySelectorAll('input,select').forEach(e=>e.disabled=false);button.textContent=preview?(body.follow?t('Import and follow'):t('Import playlist')):t('Preview import');}}
+  catch(e){if(alive()&&current()){invalidate();modal.querySelector('[data-error]').textContent=e.message||'Could not import playlist. Check your connection.';
+   if(e.status===409&&Array.isArray(e.data?.libraries)&&e.data.libraries.length>1)conflict=e.data.libraries;}}
+  finally{if(alive()){busy=false;button.disabled=false;form.querySelectorAll('input,select').forEach(e=>e.disabled=false);if(conflict)showLibraries(conflict);button.textContent=preview?(body.follow?t('Import and follow'):t('Import playlist')):t('Preview import');}}
  };
 }
 function changeSource(p,detach,current){

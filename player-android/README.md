@@ -601,7 +601,8 @@ Music → Playlists → Import M3U… previews an M3U/M3U8 **on the server**, in
 a set you can access. Enter its library-relative path. Choose Playlist folder
 for ordinary relative entries or Library root for Player exports. Preview shows
 available, unavailable and rejected entries before importing once or following
-changes. Following refreshes on server rescans and owner playlist opens; detail
+changes. If the same path exists in more than one music library you can read,
+the dialog lists those libraries; choose one before previewing again. Following refreshes on server rescans and owner playlist opens; detail
 provides Sync now and Stop following. Stop following retains songs and enables
 manual membership editing. This does not import device-local playlists.
 

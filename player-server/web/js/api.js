@@ -44,13 +44,16 @@ async function api(path, options = {}) {
     const error = new Error(msg); error.status = 401; throw error;
   }
   if (!res.ok) {
-    let msg = res.statusText;
+    // error.data keeps the JSON error body, so callers can read structured
+    // details such as the libraries listed by an M3U import conflict (409).
+    let msg = res.statusText, data = null;
     try {
-      const j = await res.json();
-      if (j.error) msg = j.error;
+      data = await res.json();
+      if (data?.error) msg = data.error;
     } catch {}
     const error = new Error(msg || `HTTP ${res.status}`);
     error.status = res.status;
+    error.data = data;
     throw error;
   }
   const ct = res.headers.get('content-type') || '';

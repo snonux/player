@@ -136,6 +136,17 @@ func TestPlaylistImportAmbiguousLibrary(t *testing.T) {
 	if w.Code != 409 || !strings.Contains(w.Body.String(), "more than one music library") {
 		t.Fatalf("ambiguous preview %d %s", w.Code, w.Body)
 	}
+	// qw4: the 409 lists the candidate libraries (id and name) for a chooser.
+	var conflict struct {
+		Error     string `json:"error"`
+		Libraries []struct {
+			ID   int64  `json:"id"`
+			Name string `json:"name"`
+		} `json:"libraries"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &conflict); err != nil || len(conflict.Libraries) != 2 || conflict.Libraries[1].ID != libB || conflict.Libraries[1].Name != "B" || conflict.Error == "" {
+		t.Fatalf("ambiguous preview body %s", w.Body)
+	}
 	w = request(`{"path":"Music/list.m3u8","base":"folder","preview":true,"library_id":` + strconv.FormatInt(libB, 10) + `}`)
 	if w.Code != 200 {
 		t.Fatalf("library preview %d %s", w.Code, w.Body)

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"git.buetow.org/player/player-server/internal/service"
@@ -20,6 +21,13 @@ func (s *Server) handlePlaylistImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := s.media.Playlists.ImportM3U(r.Context(), userIDFromContext(r), body)
+	var conflict *service.ImportLibraryConflict
+	if errors.As(err, &conflict) {
+		// The 409 also lists the libraries holding the file, so clients can
+		// let the user choose one and retry with library_id.
+		writeJSON(w, http.StatusConflict, map[string]any{"error": conflict.Error(), "libraries": conflict.Libraries})
+		return
+	}
 	if err != nil {
 		handleError(w, err)
 		return
