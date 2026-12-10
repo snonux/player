@@ -17,6 +17,7 @@ type MusicIdentityRepo interface {
 	GetMusicIdentityConflict(ctx context.Context, id int64) (*model.MusicIdentityConflict, error)
 	ResolveMusicIdentityConflict(ctx context.Context, id int64, resolution string, at time.Time) error
 	GetMediaByIDAny(ctx context.Context, id int64) (*model.Media, error)
+	MergeMusicIdentity(ctx context.Context, merge MusicIdentityMerge) error
 }
 
 // ReplaceMusicIdentityConflicts replaces unresolved conflicts with the latest scan results.
@@ -145,7 +146,65 @@ func (s *SQLite) GetMusicIdentityConflict(ctx context.Context, id int64) (*model
 
 // ResolveMusicIdentityConflict marks a conflict resolved with a short resolution label.
 func (s *SQLite) ResolveMusicIdentityConflict(ctx context.Context, id int64, resolution string, at time.Time) error {
-	res, err := s.db.ExecContext(ctx,
+	return resolveIdentityConflict(ctx, s.db, id, resolution, at)
+}
+
+// MusicIdentityMerge describes one moved-song merge. Keep is the kept row
+// already carrying the adopted path and metadata; CandidateID is the
+// temporary scan row that owns that path now and is dropped. ConflictID 0
+// means there is no admin conflict to mark (automatic scanner merges);
+// otherwise the conflict is marked resolved with Resolution at ResolvedAt.
+type MusicIdentityMerge struct {
+	Keep        model.Media
+	CandidateID int64
+	ConflictID  int64
+	Resolution  string
+	ResolvedAt  time.Time
+}
+
+// MergeMusicIdentity drops the candidate, moves the kept row onto its path and
+// marks the conflict resolved in one transaction. Done as separate autocommits,
+// a failure after the delete lost the candidate while the kept row still named
+// the old path, and the conflict could never be retried. The candidate's own
+// user rows cascade with it; the kept row's history stays. A kept row that no
+// longer exists aborts the whole merge.
+func (s *SQLite) MergeMusicIdentity(ctx context.Context, m MusicIdentityMerge) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin identity merge: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM media WHERE id = ?`, m.CandidateID); err != nil {
+		return fmt.Errorf("identity drop temporary %d: %w", m.CandidateID, err)
+	}
+	res, err := updateMediaRow(ctx, tx, &m.Keep)
+	if err != nil {
+		return fmt.Errorf("identity update %d → %s: %w", m.Keep.ID, m.Keep.RelPath, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("identity update %d: %w", m.Keep.ID, err)
+	}
+	if n != 1 {
+		return fmt.Errorf("identity update %d: kept row not found", m.Keep.ID)
+	}
+	if m.ConflictID != 0 {
+		if err := resolveIdentityConflict(ctx, tx, m.ConflictID, m.Resolution, m.ResolvedAt); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit identity merge: %w", err)
+	}
+	return nil
+}
+
+// resolveIdentityConflict marks one unresolved conflict through db or a
+// transaction; an unknown or already resolved id is an error.
+func resolveIdentityConflict(ctx context.Context, ex interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, id int64, resolution string, at time.Time) error {
+	res, err := ex.ExecContext(ctx,
 		`UPDATE music_identity_conflicts SET resolved_at = ?, resolution = ? WHERE id = ? AND resolved_at IS NULL`,
 		at, resolution, id)
 	if err != nil {
