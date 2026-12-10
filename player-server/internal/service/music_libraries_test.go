@@ -143,3 +143,63 @@ func TestParseLibraryIDs(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+// splitLibraryAlbumSource holds one album whose songs come from two
+// libraries: the song in library 2 sorts first, has the newest added time,
+// its own guest artist and a thumbnail, so every album field built from it
+// would leak into a library 1 view unless the filter rebuilds the album.
+func splitLibraryAlbumSource() albumSource {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	song := func(id, set int64, disc int, guest string, created time.Time) model.Media {
+		return model.Media{ID: id, SetID: set, Type: model.MediaTypeAudio, FileName: guest + ".mp3", RelPath: "Album/" + guest + ".mp3", Duration: 10, ThumbnailPath: "thumb", CreatedAt: created, Music: &model.MusicMetadata{Album: "Shared", AlbumArtist: "Band", Artist: guest, Disc: disc, Track: 1}}
+	}
+	return albumSource{
+		sets:  []model.Set{{ID: 1, LibraryID: 1}, {ID: 2, LibraryID: 2}},
+		songs: []model.Media{song(1, 1, 2, "Kept Guest", t0), song(2, 2, 1, "Removed Guest", t0.Add(time.Hour))},
+	}
+}
+
+func TestMusicAlbumsInLibraries_RebuildsAlbumFromKeptSongs(t *testing.T) {
+	source := splitLibraryAlbumSource()
+	albums, err := MusicAlbumsInLibraries(context.Background(), source, 1, []int64{1})
+	if err != nil || len(albums) != 1 {
+		t.Fatalf("albums=%+v err=%v", albums, err)
+	}
+	a := albums[0]
+	if a.SongCount != 1 || len(a.Songs) != 1 || a.Songs[0].ID != 1 {
+		t.Fatalf("songs %+v", a.Songs)
+	}
+	if len(a.Discs) != 1 || a.Discs[0].Number != 2 || len(a.Discs[0].SongIDs) != 1 || a.Discs[0].SongIDs[0] != 1 {
+		t.Fatalf("discs must list only kept songs: %+v", a.Discs)
+	}
+	if a.CoverMediaID != 1 {
+		t.Fatalf("cover from removed song: %d", a.CoverMediaID)
+	}
+	if !a.AddedAt.Equal(source.songs[0].CreatedAt) {
+		t.Fatalf("added time from removed song: %v", a.AddedAt)
+	}
+	if _, ok := a.SongCredits[2]; ok || len(a.SongCredits) != 1 {
+		t.Fatalf("song credits of removed song: %+v", a.SongCredits)
+	}
+	for _, credit := range a.Credits {
+		if credit.Name == "Removed Guest" {
+			t.Fatalf("credit of removed song: %+v", a.Credits)
+		}
+	}
+}
+
+func TestMusicAlbumsInLibraries_NoFilterKeepsWholeAlbum(t *testing.T) {
+	source := splitLibraryAlbumSource()
+	albums, err := MusicAlbumsInLibraries(context.Background(), source, 1, nil)
+	if err != nil || len(albums) != 1 {
+		t.Fatalf("albums=%+v err=%v", albums, err)
+	}
+	a := albums[0]
+	if a.SongCount != 2 || len(a.Discs) != 2 || a.CoverMediaID != 2 || !a.AddedAt.Equal(source.songs[1].CreatedAt) || len(a.SongCredits) != 2 {
+		t.Fatalf("unfiltered album %+v", a)
+	}
+	other, err := MusicAlbumsInLibraries(context.Background(), source, 1, []int64{3})
+	if err != nil || len(other) != 0 {
+		t.Fatalf("library without songs: %+v err=%v", other, err)
+	}
+}

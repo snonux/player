@@ -85,39 +85,7 @@ func MusicAlbums(ctx context.Context, source CatalogSource, userID int64) ([]Alb
 	result := make([]Album, 0, len(groups))
 	for _, album := range groups {
 		sort.Slice(album.Songs, func(i, j int) bool { return albumSongLess(album.Songs[i], album.Songs[j]) })
-		album.SongCount = len(album.Songs)
-		album.Discs = albumDiscs(album.Songs)
-		album.SongCredits = map[int64][]ArtistCredit{}
-		people := map[string]*ArtistCredit{}
-		for _, song := range album.Songs {
-			if song.CreatedAt.After(album.AddedAt) {
-				album.AddedAt = song.CreatedAt
-			}
-			album.Duration += song.Duration
-			album.ListeningStats.Add(song.ListeningStats)
-			credits := MusicCredits(song)
-			album.SongCredits[song.ID] = credits
-			for _, credit := range credits {
-				person := people[credit.Key]
-				if person == nil {
-					copy := credit
-					people[credit.Key] = &copy
-					continue
-				}
-				for _, role := range credit.Roles {
-					if !containsRole(person.Roles, role) {
-						person.Roles = append(person.Roles, role)
-					}
-				}
-			}
-			if album.CoverMediaID == 0 && song.ThumbnailPath != "" {
-				album.CoverMediaID = song.ID
-			}
-		}
-		for _, person := range people {
-			album.Credits = append(album.Credits, *person)
-		}
-		sort.Slice(album.Credits, func(i, j int) bool { return normalized(album.Credits[i].Name) < normalized(album.Credits[j].Name) })
+		summarizeAlbum(album)
 		result = append(result, *album)
 	}
 	sort.Slice(result, func(i, j int) bool {
@@ -131,6 +99,61 @@ func MusicAlbums(ctx context.Context, source CatalogSource, userID int64) ([]Alb
 		return a.Key < b.Key
 	})
 	return result, nil
+}
+
+// summarizeAlbum (re)derives every song-based field of album from
+// album.Songs, which must already be in canonical order: song count,
+// duration, listening totals, discs, per-song and merged credits, cover and
+// added time. Each field is reset first, so callers that narrow album.Songs
+// (the library filter in MusicAlbumsInLibraries) get an album that describes
+// only the songs it still holds.
+func summarizeAlbum(album *Album) {
+	album.SongCount = len(album.Songs)
+	album.Discs = albumDiscs(album.Songs)
+	album.SongCredits, album.Credits = albumCredits(album.Songs)
+	album.Duration, album.ListeningStats = 0, model.ListeningStats{}
+	album.AddedAt, album.CoverMediaID = time.Time{}, 0
+	for _, song := range album.Songs {
+		if song.CreatedAt.After(album.AddedAt) {
+			album.AddedAt = song.CreatedAt
+		}
+		album.Duration += song.Duration
+		album.ListeningStats.Add(song.ListeningStats)
+		// The cover is the first song in canonical order that has artwork.
+		if album.CoverMediaID == 0 && song.ThumbnailPath != "" {
+			album.CoverMediaID = song.ID
+		}
+	}
+}
+
+// albumCredits returns each song's credits by song id and the album's
+// credits: one entry per person with the union of their roles, sorted by name.
+func albumCredits(songs []model.Media) (map[int64][]ArtistCredit, []ArtistCredit) {
+	bySong := map[int64][]ArtistCredit{}
+	people := map[string]*ArtistCredit{}
+	for _, song := range songs {
+		credits := MusicCredits(song)
+		bySong[song.ID] = credits
+		for _, credit := range credits {
+			person := people[credit.Key]
+			if person == nil {
+				copy := credit
+				people[credit.Key] = &copy
+				continue
+			}
+			for _, role := range credit.Roles {
+				if !containsRole(person.Roles, role) {
+					person.Roles = append(person.Roles, role)
+				}
+			}
+		}
+	}
+	var merged []ArtistCredit
+	for _, person := range people {
+		merged = append(merged, *person)
+	}
+	sort.Slice(merged, func(i, j int) bool { return normalized(merged[i].Name) < normalized(merged[j].Name) })
+	return bySong, merged
 }
 
 func albumForSong(song model.Media, set model.Set) Album {
