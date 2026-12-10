@@ -51,6 +51,7 @@ type Engine struct {
 	index     int
 	volume    int
 	deviceID  string
+	devices   []Device // last list a device poll returned
 	playing   bool
 	position  float64
 	duration  float64
@@ -124,8 +125,9 @@ type Status struct {
 	Revision   int64    `json:"revision"`
 	// Stale is true when the live poll of the output failed (e.g. an mpv
 	// read timed out). State, position and duration are then the last known
-	// values and Devices is empty; the request itself still succeeds, so a
-	// client keeps showing what it knew and polls again.
+	// values and Devices is the last list a device poll returned (empty,
+	// never null, before the first one); the request itself still succeeds,
+	// so a client keeps showing what it knew and polls again.
 	Stale bool `json:"stale,omitempty"`
 }
 
@@ -187,19 +189,23 @@ func (e *Engine) baseStatusLocked(canControl bool) Status {
 
 // pollLocked asks the adapter for devices and transport state, filling
 // st.Devices. It reports false when there is no adapter or a poll failed;
-// a failure also sets st.Stale. A failed device poll skips the status poll:
+// a failure also sets st.Stale and fills st.Devices with the last known
+// list (stored on each successful device poll), so the output picker does
+// not empty out over one blip. A failed device poll skips the status poll:
 // the output is not answering, and a second timeout would hold e.mu twice
 // as long. The caller holds e.mu.
 func (e *Engine) pollLocked(ctx context.Context, st *Status) (State, bool) {
 	if e.adapter == nil {
 		return State{}, false
 	}
+	st.Devices = append([]Device{}, e.devices...)
 	devices, err := e.adapter.Devices(ctx)
 	if err != nil {
 		st.Stale = true
 		return State{}, false
 	}
-	st.Devices = devices
+	e.devices = devices
+	st.Devices = append([]Device(nil), devices...)
 	live, err := e.adapter.Status(ctx)
 	if err != nil {
 		st.Stale = true

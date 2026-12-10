@@ -18,6 +18,14 @@ import (
 const (
 	mpvIPCTimeout = 3 * time.Second
 	mpvStartWait  = 5 * time.Second
+	// mpvMaxPollFailures is how many status/device polls in a row may fail
+	// with an I/O error before mpv is taken for dead and dropped, so the
+	// next poll starts a fresh one. One failure is a blip (a busy mpv) and
+	// must not stop playback (9w4); three in a row, with clients polling
+	// every 1.5-2 s and each read bounded by mpvIPCTimeout, means mpv has
+	// not answered for several seconds. Without this an idle jukebox whose
+	// mpv died would stay stale until someone sent a control command.
+	mpvMaxPollFailures = 3
 )
 
 // MPV is a bounded Adapter that talks to one idle mpv process over a UNIX
@@ -31,6 +39,9 @@ type MPV struct {
 	reader *bufio.Reader // the one reader of conn
 	reqID  int
 	closed bool
+	// pollFailures counts poll requests in a row that failed with an I/O
+	// error; any answered request clears it (see notePollLocked).
+	pollFailures int
 	// launch replaces startProcess in tests (a fake mpv).
 	launch func(socket string) (*exec.Cmd, error)
 	// ipcTimeout bounds one request; zero means mpvIPCTimeout. Tests
@@ -196,8 +207,9 @@ func (m *MPV) command(ctx context.Context, name string, args ...any) error {
 	return err
 }
 
-// getProperty is the poll path (Status, Devices). Its I/O errors never
-// reset mpv: a status poll must not kill a live process over one blip.
+// getProperty is the poll path (Status, Devices). A single I/O error never
+// resets mpv: a status poll must not kill a live process over one blip.
+// Only mpvMaxPollFailures failures in a row do (see notePollLocked).
 func (m *MPV) getProperty(ctx context.Context, name string) (any, error) {
 	return m.request(ctx, []any{"get_property", name}, false)
 }
@@ -212,7 +224,8 @@ func (m *MPV) getProperty(ctx context.Context, name string) (any, error) {
 // restarting would stop playback and lose the position. The connection
 // stays usable because replies are matched by request_id, so a late reply
 // is skipped by the next request. A really dead mpv is restarted by the
-// next control command.
+// next control command, or once mpvMaxPollFailures polls in a row have
+// failed (see notePollLocked), so an idle jukebox recovers on its own.
 func (m *MPV) request(ctx context.Context, command []any, resetOnIOError bool) (any, error) {
 	if err := m.ensure(ctx); err != nil {
 		return nil, err
@@ -237,10 +250,32 @@ func (m *MPV) request(ctx context.Context, command []any, resetOnIOError bool) (
 	if _, err := m.conn.Write(body); err != nil {
 		if resetOnIOError {
 			m.resetLocked()
+		} else {
+			m.notePollLocked(err)
 		}
 		return nil, err
 	}
-	return m.readReplyLocked(id, resetOnIOError)
+	data, err := m.readReplyLocked(id, resetOnIOError)
+	if !resetOnIOError {
+		m.notePollLocked(err)
+	}
+	return data, err
+}
+
+// notePollLocked tracks consecutive poll I/O failures. An answer from mpv,
+// even a refusal (replyError), clears the tally. The mpvMaxPollFailures-th
+// I/O failure in a row drops connection and process like a failed control
+// command does, so the next request starts a fresh mpv. The caller holds
+// m.mu.
+func (m *MPV) notePollLocked(err error) {
+	if err == nil || isReplyError(err) {
+		m.pollFailures = 0
+		return
+	}
+	m.pollFailures++
+	if m.pollFailures >= mpvMaxPollFailures {
+		m.resetLocked()
+	}
 }
 
 // readReplyLocked reads until the reply to request id arrives, skipping
@@ -277,9 +312,11 @@ func (m *MPV) readReplyLocked(id int, resetOnIOError bool) (any, error) {
 	}
 }
 
-// resetLocked closes the connection and kills and reaps the process. The
-// caller holds m.mu.
+// resetLocked closes the connection and kills and reaps the process, and
+// clears the poll failure tally: the next mpv starts with a clean slate.
+// The caller holds m.mu.
 func (m *MPV) resetLocked() {
+	m.pollFailures = 0
 	if m.conn != nil {
 		_ = m.conn.Close()
 		m.conn = nil

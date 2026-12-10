@@ -146,4 +146,56 @@ void main() {
 
     await tester.runAsync(controller.stop);
   });
+
+  testWidgets(
+      'stale renderer status shows a polite hint without moving the controls',
+      (tester) async {
+    final session = _RendererSession();
+    final controller = CastController(
+      coordinator: PlaybackSessionCoordinator(),
+      resolveMedia: (request, {required isVideo}) async => CastMedia(
+          url: request.sourceUri,
+          title: request.title,
+          contentType: 'audio/mpeg'),
+      startSession: (_) async => session,
+    );
+    await controller.start(
+      device: session.device,
+      request: _request(1),
+      position: const Duration(seconds: 40),
+      isVideo: false,
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [castControllerProvider.overrideWith((ref) => controller)],
+      child: const MaterialApp(
+        home: Scaffold(
+          body: ColoredBox(color: Colors.black, child: CastPlaybackView()),
+        ),
+      ),
+    ));
+    await tester.pump();
+    const hint = 'Not responding · showing last known state';
+    // The hint's line is reserved (no jump) but hidden while fresh.
+    bool hintVisible() => tester
+        .widget<Visibility>(find.ancestor(
+            of: find.text(hint), matching: find.byType(Visibility)))
+        .visible;
+    expect(hintVisible(), isFalse);
+    final before = tester.getTopLeft(find.byKey(const Key('cast_play_pause')));
+
+    session.lastStatus = const CastMediaStatus(
+        playerState: CastPlayerState.playing,
+        position: Duration(seconds: 40),
+        duration: Duration(seconds: 120),
+        stale: true);
+    session.updates.add(session.lastStatus);
+    await tester.pump();
+    expect(hintVisible(), isTrue);
+    expect(
+        tester.getSemantics(find.byKey(const Key('cast_stale_hint'))),
+        matchesSemantics(label: hint, isLiveRegion: true));
+    expect(tester.getTopLeft(find.byKey(const Key('cast_play_pause'))), before);
+
+    await tester.runAsync(controller.stop);
+  });
 }

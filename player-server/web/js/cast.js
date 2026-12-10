@@ -74,6 +74,8 @@ export function castLoadFields(media, ticket, origin) {
 //   onRemoteEnded   the item finished on the receiver
 //   onCastEnded     (mediaId, seconds) when the session ended
 //   onCastStarted   (deviceName) when an item started on the receiver
+//   onRemoteStale   (stale) when a server-mediated output (network speaker
+//                   or this server's speakers) stops or resumes answering
 //   onError         (message) when casting failed
 export function initCast(options = {}, win = window, doc = document) {
   deps = options;

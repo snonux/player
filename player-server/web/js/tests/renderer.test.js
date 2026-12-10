@@ -49,6 +49,7 @@ renderer.initRenderer({ button, getCurrentMedia: () => currentMedia,
   onCastStarted: name => events.push(['started', name]), onRemoteTime: (...args) => events.push(['time', ...args]),
   onRemotePlaying: playing => events.push(['playing', playing]), onRemoteEnded: () => events.push('next'),
   onError: message => events.push(['error', message]), onCastEnded: (...args) => events.push(['return', ...args]),
+  onRemoteStale: stale => events.push(['stale', stale]),
 }, document);
 button.afterElement.click();
 await new Promise(resolve => setTimeout(resolve, 0));
@@ -64,6 +65,20 @@ assert.match(initialLoad.session_id, /^[a-f0-9]{32}$/);
 assert.equal(initialLoad.revision, 1);
 await [...timers.values()][0]();
 assert.equal(renderer.rendererPosition(), 8);
+// ow4: a stale status (the output did not answer the server's poll) keeps
+// the last known position and is reported once per change, so the player
+// can show a quiet hint and drop it when the output answers again.
+const staleEvents = () => events.filter(row => Array.isArray(row) && row[0] === 'stale');
+assert.deepEqual(staleEvents(), [], 'a fresh status does not report staleness');
+state = { state: 'PLAYING', position: 8, duration: 20, stale: true };
+await [...timers.values()][0]();
+await [...timers.values()][0]();
+assert.deepEqual(staleEvents(), [['stale', true]], 'stale is reported once');
+assert.equal(renderer.rendererPosition(), 8);
+state = { state: 'PLAYING', position: 9, duration: 20 };
+await [...timers.values()][0]();
+assert.deepEqual(staleEvents(), [['stale', true], ['stale', false]], 'missing stale field means fresh');
+state = { state: 'PLAYING', position: 8, duration: 20 };
 await renderer.rendererSeek(12);
 assert(requests.some(row => row.body?.action === 'seek' && row.body.position === 12));
 state = { state: 'PLAYING', position: 19, duration: 20 };

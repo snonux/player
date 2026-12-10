@@ -14,6 +14,8 @@ class _Server implements HttpClientAdapter {
   Completer<void>? loadGate;
   var state = 'PLAYING';
   var position = 98;
+  // When non-null, status answers carry this `stale` flag.
+  bool? stale;
   // When set, a load answers with this HTTP status and server error text.
   int? loadStatus;
   String loadError = '';
@@ -31,7 +33,12 @@ class _Server implements HttpClientAdapter {
           });
     }
     final result = command['action'] == 'status'
-        ? {'state': state, 'position': position, 'duration': 100}
+        ? {
+            'state': state,
+            'position': position,
+            'duration': 100,
+            if (stale != null) 'stale': stale,
+          }
         : {'state': 'PLAYING', 'duration': 100};
     return ResponseBody.fromString(jsonEncode(result), 200, headers: {
       Headers.contentTypeHeader: ['application/json']
@@ -132,6 +139,37 @@ void main() {
             title: 'Song')),
         throwsA(isA<CastServerMessageException>()
             .having((e) => e.message, 'message', text)));
+    await session.stop();
+  });
+
+  test('stale jukebox status keeps the last state and is flagged', () async {
+    final server = _Server();
+    final dio = Dio(BaseOptions(baseUrl: 'http://player.test'))
+      ..httpClientAdapter = server;
+    final session = RendererSession(
+        const CastDevice(
+            id: 'server-speakers',
+            name: "This server's speakers",
+            host: '',
+            port: 0,
+            isRenderer: true,
+            isJukebox: true),
+        PlayerApiClient(dio: dio));
+    await session.load(CastMedia(
+        mediaId: 5,
+        url: Uri.parse('http://player.test/cast/T/stream'),
+        contentType: 'audio/mpeg',
+        title: 'Song'));
+    // No `stale` field: a fresh answer.
+    expect(session.lastStatus.stale, isFalse);
+    server.stale = true;
+    await session.seek(const Duration(seconds: 98));
+    expect(session.lastStatus.stale, isTrue);
+    expect(session.lastStatus.playerState, CastPlayerState.playing);
+    expect(session.position, const Duration(seconds: 98));
+    server.stale = false;
+    await session.seek(const Duration(seconds: 98));
+    expect(session.lastStatus.stale, isFalse);
     await session.stop();
   });
 }
