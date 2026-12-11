@@ -24,10 +24,10 @@ The project is a **self-hosted media player** designed for simplicity (KISS): mi
 | Wiring | `internal/app` | Builds every dependency, starts and stops background workers (GC, scans, transcodes, jukebox, plugins) before the database closes; the only importer of `api` |
 | HTTP | `internal/api` | Routes, middleware (sessions, CSRF, CORS), request decoding and response encoding; calls services |
 | Business logic | `internal/service` | Authorization and use cases; no mutable package-level state |
-| Persistence | `internal/repository` | SQLite schema, migrations and queries; imports only `clock`, `model` and `podcast` |
+| Persistence | `internal/repository` | SQLite schema, migrations and queries; imports only `clock` and `model` |
 | Domain | `internal/model` | Plain data types shared by every layer; imports nothing from the project |
 | Media pipeline | `internal/scanner`, `probe`, `ffsafe`, `thumb`, `transcode` | Library scanning, ffprobe/ffmpeg (always through `ffsafe`), thumbnails, compatibility renditions |
-| Integrations | `internal/podcast` (legacy identity keys only), `radio`, `renderer`, `jukebox`, `plugin`, `subsonic`, `auth` | Legacy podcast keys, web radio, DLNA renderers, mpv, WASM plugins, Subsonic protocol, password/session/proxy auth |
+| Integrations | `radio`, `renderer`, `jukebox`, `plugin`, `subsonic`, `auth` | Web radio, DLNA renderers, mpv, WASM plugins, Subsonic protocol, password/session/proxy auth |
 | Leaf helpers | `internal/clock`, `mediatype`, `fileversion`, `setassign`, `web` | Small dependency-free helpers and embedded web assets |
 
 Dependencies point downwards only: `app` → `api` → `service` → `repository` → `model`. Never import `api` or `app` from a lower layer, and keep `repository` free of `service`. `go list -deps` must show no cycles.
@@ -310,15 +310,12 @@ client. See "ffmpeg input hardening" below before adding an ffmpeg call.
 
 ## Podcasts (removed)
 
-Podcast support was removed from the server, the web UI and the Android app.
-The podcast tables (`podcast_feeds`, `podcast_episodes`, `podcast_status`,
-`podcast_subscriptions`, `podcast_episode_state`, ...) and their data stay in
-existing databases and are not read any more. Their schema steps still run
-(`internal/repository/legacy_podcast_schema.go`,
-`legacy_podcast_sync_migration.go`, which use the key functions left in
-`internal/podcast/identity.go`), so older databases keep upgrading to the same
-shape. A set with `is_podcast = 1` is browsed like any other set and stays
-excluded from music. Do not add new reads or writes of the podcast tables.
+Podcast support was removed from the server, the web UI and the Android app
+in v0.23.0. The `drop_podcast` schema step
+(`internal/repository/drop_podcast_migration.go`) drops every `podcast_*`
+table, the `sets.is_podcast` column and the podcast sync epoch secret from
+older databases; fresh databases never create them. A directory named
+`podcast` is an ordinary set: its audio counts as music like any other set.
 
 ---
 
@@ -405,7 +402,7 @@ A share's `max_uses` counts **viewings**, not HTTP requests. Browsers and player
 - Frontend modules are plain ES modules — no transpilation step. Keep JS vanilla.
 - CSS changes must use `var(--*)` tokens from `theme.css`.
 - If you add new env vars, update both `internal/config.go` and this document.
-- **Timestamps are stored as text and compared as text** (share and session expiry, podcast scheduling, every `ORDER BY` on a time column). That is only correct because every value is written in UTC in one layout: `repository.Open` adds the driver option `_timezone=UTC` (the driver would otherwise write `time.String()` in whatever zone a value carries, and a share with a UTC `expires_at` expired three hours early on a server in UTC+3), and `normalizeStoredTimes` converts rows older versions wrote in a local zone at startup. See `internal/repository/time_utc.go`. When you add a time column, add it to `timeColumns` there; never bind a pre-formatted time string, and never open the database without `repository.Open`.
+- **Timestamps are stored as text and compared as text** (share and session expiry, every `ORDER BY` on a time column). That is only correct because every value is written in UTC in one layout: `repository.Open` adds the driver option `_timezone=UTC` (the driver would otherwise write `time.String()` in whatever zone a value carries, and a share with a UTC `expires_at` expired three hours early on a server in UTC+3), and `normalizeStoredTimes` converts rows older versions wrote in a local zone at startup. See `internal/repository/time_utc.go`. When you add a time column, add it to `timeColumns` there; never bind a pre-formatted time string, and never open the database without `repository.Open`.
 
 ---
 

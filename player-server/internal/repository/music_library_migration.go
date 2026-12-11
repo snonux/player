@@ -104,14 +104,13 @@ func rebuildSetsLibraryUnique(db *sql.DB) error {
 		name TEXT NOT NULL,
 		root_path TEXT NOT NULL,
 		cover_thumbnail_path TEXT,
-		is_podcast INTEGER NOT NULL DEFAULT 0,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		UNIQUE(library_id, root_path)
 	)`); err != nil {
 		return fmt.Errorf("create sets_library_new: %w", err)
 	}
-	if _, err := tx.Exec(`INSERT INTO sets_library_new (id, library_id, name, root_path, cover_thumbnail_path, is_podcast, created_at)
-		SELECT id, library_id, name, root_path, cover_thumbnail_path, COALESCE(is_podcast, 0), created_at FROM sets`); err != nil {
+	if _, err := tx.Exec(`INSERT INTO sets_library_new (id, library_id, name, root_path, cover_thumbnail_path, created_at)
+		SELECT id, library_id, name, root_path, cover_thumbnail_path, created_at FROM sets`); err != nil {
 		return fmt.Errorf("copy sets: %w", err)
 	}
 	if _, err := tx.Exec(`DROP TABLE sets`); err != nil {

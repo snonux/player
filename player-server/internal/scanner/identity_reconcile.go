@@ -47,10 +47,8 @@ func (s *FSScanner) reconcileMusicIdentity(ctx context.Context, ledger *identity
 		return fmt.Errorf("identity list sets: %w", err)
 	}
 	libOfSet := map[int64]int64{}
-	podcast := map[int64]bool{}
 	for _, set := range sets {
 		libOfSet[set.ID] = set.LibraryID
-		podcast[set.ID] = set.IsPodcast
 	}
 
 	createdByLib := map[int64][]model.Media{}
@@ -59,7 +57,7 @@ func (s *FSScanner) reconcileMusicIdentity(ctx context.Context, ledger *identity
 		if err != nil {
 			return fmt.Errorf("identity load created %d: %w", id, err)
 		}
-		if row == nil || row.Type != model.MediaTypeAudio || podcast[row.SetID] {
+		if row == nil || row.Type != model.MediaTypeAudio {
 			continue
 		}
 		lib := libOfSet[row.SetID]
@@ -68,9 +66,6 @@ func (s *FSScanner) reconcileMusicIdentity(ctx context.Context, ledger *identity
 
 	missingByLib := map[int64][]model.Media{}
 	for _, m := range ledger.missing {
-		if podcast[m.SetID] {
-			continue
-		}
 		lib := libOfSet[m.SetID]
 		missingByLib[lib] = append(missingByLib[lib], m)
 	}

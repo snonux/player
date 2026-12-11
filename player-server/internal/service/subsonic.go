@@ -24,7 +24,7 @@ func NewSubsonicService(source CatalogSource) *SubsonicService {
 	return &SubsonicService{source: source}
 }
 
-// MusicFolders returns permitted non-podcast sets as Subsonic music folders.
+// MusicFolders returns the permitted sets as Subsonic music folders.
 func (s *SubsonicService) MusicFolders(ctx context.Context, userID int64) ([]subsonic.MusicFolder, error) {
 	sets, err := s.source.ListSets(ctx, userID)
 	if err != nil {
@@ -32,9 +32,6 @@ func (s *SubsonicService) MusicFolders(ctx context.Context, userID int64) ([]sub
 	}
 	out := make([]subsonic.MusicFolder, 0, len(sets))
 	for _, set := range sets {
-		if set.IsPodcast {
-			continue
-		}
 		out = append(out, subsonic.MusicFolder{
 			ID:   strconv.FormatInt(set.ID, 10),
 			Name: set.Name,

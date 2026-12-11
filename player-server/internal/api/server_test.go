@@ -28,7 +28,7 @@ func TestNewServerWithLogger_ErrorsOnNilConfig(t *testing.T) {
 // constructor refuses to build a Server when deps.MediaStreamer is nil.
 // serveFileResult used to fall back to a default streamer at request time,
 // which silently hid wiring mistakes and violated DIP. Construction now
-// fails fast, mirroring the explicit-deps pattern in podcast/auth services.
+// fails fast, mirroring the explicit-deps pattern in the auth services.
 func TestNewServerWithLogger_ErrorsOnNilMediaStreamer(t *testing.T) {
 	srv, err := NewServerWithLogger(ServerDeps{
 		Config:        &internal.Config{},

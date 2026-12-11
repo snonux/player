@@ -42,7 +42,7 @@ func (s *Server) serveFileResult(w http.ResponseWriter, r *http.Request, res *se
 	if attachment {
 		// A browser download of a large file cannot resume like a media
 		// player does with Range requests, so it must not be cut by the
-		// server's write deadline (same as the zip and podcast downloads).
+		// server's write deadline (same as the zip downloads).
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
 		disp := fmt.Sprintf("attachment; filename=%q", res.FileName)
 		w.Header().Set("Content-Disposition", disp)
@@ -52,7 +52,7 @@ func (s *Server) serveFileResult(w http.ResponseWriter, r *http.Request, res *se
 	// Production revisions come from the opened descriptor and include change
 	// time/inode, so restored mtime cannot reuse an old validator. ServeContent
 	// reads If-None-Match / If-Match from the request once ETag is set, so
-	// clients (iOS audio player, podcast clients) can revalidate cached
+	// clients (the iOS audio player, the Android app) can revalidate cached
 	// downloads without re-fetching the full body.
 	if stream.Revision != "" {
 		w.Header().Set("ETag", fmt.Sprintf("%q", stream.Revision))

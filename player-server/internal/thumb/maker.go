@@ -141,7 +141,7 @@ func (m *FSMaker) MakeImage(ctx context.Context, srcPath string) string {
 }
 
 // makeOrSkip is Make for callers that index media whether or not it gets a
-// thumbnail: the scanner, upload and podcast download. A failure is logged
+// thumbnail: the scanner and upload. A failure is logged
 // and reported as "" (see Maker).
 func (m *FSMaker) makeOrSkip(ctx context.Context, srcPath string, duration float64) string {
 	dst, err := m.Make(ctx, srcPath, duration)

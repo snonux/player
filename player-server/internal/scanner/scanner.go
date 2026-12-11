@@ -312,10 +312,6 @@ func (s *FSScanner) ensureSet(ctx context.Context, libraryID int64, root, setPat
 				sets[i].LibraryID = libraryID
 				changed = true
 			}
-			if isPodcastRoot(relRoot) && !sets[i].IsPodcast {
-				sets[i].IsPodcast = true
-				changed = true
-			}
 			if changed {
 				if err := s.store.UpdateSet(ctx, &sets[i]); err != nil {
 					return 0, "", fmt.Errorf("update set %q: %w", setName, err)
@@ -329,7 +325,6 @@ func (s *FSScanner) ensureSet(ctx context.Context, libraryID int64, root, setPat
 		LibraryID: libraryID,
 		Name:      setName,
 		RootPath:  relRoot,
-		IsPodcast: isPodcastRoot(relRoot),
 		CreatedAt: s.clock.Now(),
 	}
 	id, err := s.store.CreateSet(ctx, newSet)
@@ -337,10 +332,6 @@ func (s *FSScanner) ensureSet(ctx context.Context, libraryID int64, root, setPat
 		return 0, "", fmt.Errorf("create set %q: %w", setName, err)
 	}
 	return id, setName, nil
-}
-
-func isPodcastRoot(rootPath string) bool {
-	return strings.EqualFold(filepath.ToSlash(rootPath), "podcast")
 }
 
 // loadExistingMedia builds a lookup map of existing media keyed by relPath.
@@ -396,9 +387,7 @@ func (s *FSScanner) reconcileOrphans(ctx context.Context, existing map[string]mo
 // between scans. It runs only after r was read and found to hold at least
 // one set, so a disconnected mount never empties the library. A set
 // directory that cannot be checked for any reason other than "does not
-// exist", and ignored paths are left alone. Podcast sets (IsPodcast, e.g. a
-// directory named "podcast") get no exemption: the podcast service that once
-// owned their rows was removed, so nothing else would ever retire them.
+// exist", and ignored paths are left alone.
 func (s *FSScanner) reconcileVanishedSets(ctx context.Context, r scanRoot, visited map[string]bool, ledger *identityLedger) error {
 	sets, err := s.store.ListSets(ctx)
 	if err != nil {

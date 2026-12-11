@@ -33,7 +33,7 @@ func TestSubsonicServiceBrowseAndSearch(t *testing.T) {
 		Music: &model.MusicMetadata{Title: "Secret", Artist: "Hidden", Album: "Vault"},
 	}
 	source := subsonicCatalog{
-		sets:  []model.Set{{ID: 1, Name: "Music"}, {ID: 2, Name: "Restricted"}, {ID: 3, Name: "Shows", IsPodcast: true}},
+		sets:  []model.Set{{ID: 1, Name: "Music"}, {ID: 2, Name: "Restricted"}},
 		songs: []model.Media{song, denied},
 	}
 	// CatalogSource ListSets already ACL-filters; simulate permitted set 1 only.

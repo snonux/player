@@ -16,7 +16,7 @@ import (
 // Typical usage:
 //
 //	defer func() {
-//	    service.RecoverWorker(logger, "podcast checker", recover())
+//	    service.RecoverWorker(logger, "garbage collector", recover())
 //	}()
 //
 // This consolidates what used to be duplicated as handleWorkerPanic (here)

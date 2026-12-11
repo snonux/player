@@ -17,8 +17,8 @@ type musicLibraryGetter interface {
 //
 // Since multi-library support two libraries may hold sets with the same
 // RootPath, so a set directory must never be derived from the single
-// default media root. Sets without a library (podcast sets, rows from before
-// libraries existed) and stores that know no libraries fall back to
+// default media root. Sets without a library (rows from before libraries
+// existed) and stores that know no libraries fall back to
 // defaultRoot.
 func setLibraryRoot(ctx context.Context, store any, defaultRoot string, set *model.Set) (string, error) {
 	if set == nil || set.LibraryID == 0 {

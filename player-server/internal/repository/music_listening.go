@@ -25,8 +25,8 @@ func (s *progressTxStore) ApplyMusicProgress(ctx context.Context, user int64, se
 	_, err := s.tx.ExecContext(ctx, `INSERT INTO music_listening_sessions
  (user_id,session_id,media_id,last_position,accumulated_seconds,observed_ms,qualified_ms)
  SELECT ?,?,?,?,MIN(MAX(?-?,0),12),?,NULL
- FROM media m JOIN sets s ON s.id=m.set_id
- WHERE m.id=? AND m.type='audio' AND s.is_podcast=0 AND LOWER(m.file_name) NOT LIKE '%.m4b'
+ FROM media m
+ WHERE m.id=? AND m.type='audio' AND LOWER(m.file_name) NOT LIKE '%.m4b'
  ON CONFLICT(user_id,session_id,media_id) DO UPDATE SET
  accumulated_seconds=music_listening_sessions.accumulated_seconds+MIN(MAX(excluded.last_position-music_listening_sessions.last_position,0),12),
  last_position=excluded.last_position, observed_ms=excluded.observed_ms
@@ -70,8 +70,8 @@ var _ MusicProgressStore = (*progressTxStore)(nil)
 // survive request retries; user/media keys prevent cross-account collisions.
 func mergeMusicPlay(ctx context.Context, db sqlExecer, user, media int64, play model.SyncedMusicPlay) error {
 	_, err := db.ExecContext(ctx, `INSERT INTO music_listening_sessions(user_id,session_id,media_id,last_position,accumulated_seconds,observed_ms,qualified_ms)
-    SELECT ?,?,?,0,60,?,? FROM media m JOIN sets s ON s.id=m.set_id
-    WHERE m.id=? AND m.type='audio' AND s.is_podcast=0 AND LOWER(m.file_name) NOT LIKE '%.m4b'
+    SELECT ?,?,?,0,60,?,? FROM media m
+    WHERE m.id=? AND m.type='audio' AND LOWER(m.file_name) NOT LIKE '%.m4b'
     ON CONFLICT(user_id,session_id,media_id) DO NOTHING`, user, "offline:"+play.ID, media, play.ObservedMS, play.ObservedMS, media)
 	return err
 }

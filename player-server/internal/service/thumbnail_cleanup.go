@@ -56,10 +56,9 @@ func newThumbnailRemover(logger *slog.Logger, layout thumb.Layout) thumbnailRemo
 }
 
 // removeOwnThumbnail deletes the generated thumbnail of a media item whose
-// file and row are being deleted for good (garbage collection, podcast
-// unsubscribe, an undone download). Without it every purged item would
-// leave an orphaned JPEG behind, and an otherwise empty folder could not be
-// removed.
+// file and row are being deleted for good by garbage collection. Without it
+// every purged item would leave an orphaned JPEG behind, and an otherwise
+// empty folder could not be removed.
 //
 // Only a thumbnail at one of the item's own paths (thumb.Layout.Holds:
 // beside the source, or in the thumbnail cache) is deleted, because only

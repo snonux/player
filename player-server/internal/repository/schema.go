@@ -49,7 +49,6 @@ CREATE TABLE IF NOT EXISTS sets (
     name TEXT NOT NULL,
     root_path TEXT NOT NULL,
     cover_thumbnail_path TEXT,
-    is_podcast INTEGER NOT NULL DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(library_id, root_path)
 );
@@ -240,51 +239,6 @@ CREATE TABLE IF NOT EXISTS media_notes (
     UNIQUE(media_id, user_id)
 );
 
--- podcast_feeds and podcast_episodes are created in their pre-sync shape
--- and upgraded by migratePodcastSync (podcast_sync_migration.go) on every
--- database, fresh or old, so the final shape is defined in one place.
-CREATE TABLE IF NOT EXISTS podcast_feeds (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    set_id INTEGER NOT NULL REFERENCES sets(id) ON DELETE CASCADE,
-    feed_url TEXT NOT NULL,
-    title TEXT,
-    description TEXT,
-    image_url TEXT,
-    last_checked_at DATETIME,
-    last_etag TEXT,
-    check_interval_minutes INTEGER NOT NULL DEFAULT 60,
-    auto_download INTEGER NOT NULL DEFAULT 0,
-    consecutive_failures INTEGER NOT NULL DEFAULT 0,
-    next_check_at DATETIME,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS podcast_episodes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    feed_id INTEGER NOT NULL REFERENCES podcast_feeds(id) ON DELETE CASCADE,
-    media_id INTEGER UNIQUE REFERENCES media(id) ON DELETE SET NULL,
-    guid TEXT NOT NULL,
-    title TEXT,
-    description TEXT,
-    published_at DATETIME,
-    episode_url TEXT NOT NULL,
-    duration_seconds REAL,
-    file_size INTEGER,
-    file_name TEXT,
-    is_downloaded INTEGER NOT NULL DEFAULT 0,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(feed_id, guid)
-);
-
-CREATE TABLE IF NOT EXISTS podcast_status (
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    episode_id INTEGER NOT NULL REFERENCES podcast_episodes(id) ON DELETE CASCADE,
-    is_completed INTEGER NOT NULL DEFAULT 0,
-    position_seconds REAL NOT NULL DEFAULT 0,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (user_id, episode_id)
-);
-
 CREATE TABLE IF NOT EXISTS radio_bookmarks (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     station_uuid TEXT NOT NULL,
@@ -316,15 +270,6 @@ CREATE INDEX IF NOT EXISTS idx_api_tokens_user_id ON api_tokens(user_id);
 CREATE INDEX IF NOT EXISTS idx_permissions_user ON set_permissions(user_id);
 CREATE INDEX IF NOT EXISTS idx_permissions_set ON set_permissions(set_id);
 CREATE INDEX IF NOT EXISTS idx_shares_expires ON shares(expires_at);
-CREATE INDEX IF NOT EXISTS idx_podcast_episodes_feed ON podcast_episodes(feed_id);
-CREATE INDEX IF NOT EXISTS idx_podcast_episodes_media ON podcast_episodes(media_id);
-CREATE INDEX IF NOT EXISTS idx_podcast_status_episode ON podcast_status(episode_id);
-CREATE INDEX IF NOT EXISTS idx_sets_is_podcast ON sets(is_podcast);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_podcast_feeds_key ON podcast_feeds(feed_key) WHERE merged_into IS NULL;
-CREATE INDEX IF NOT EXISTS idx_podcast_feeds_created_by ON podcast_feeds(created_by, created_at);
--- Every user's state of one episode: seeding a new server copy's progress
--- mirrors and joining catalog episodes with state look it up by key.
-CREATE INDEX IF NOT EXISTS idx_podcast_state_episode ON podcast_episode_state(feed_key, episode_key);
 `
 
 // execSchema executes a raw SQL schema block against the given database.
@@ -376,21 +321,16 @@ var schemaSteps = func() []schemaStep {
 		schemaStep{name: "collection_shares", run: migrateCollectionShares},
 		schemaStep{name: "playback_progress_accumulated", run: migratePlaybackProgress},
 		schemaStep{name: "playback_accumulator", run: migratePlaybackAccumulator},
-		// Before the indexes: the episode rebuild drops the old table's
-		// indexes, which indexesSchema recreates on the new one. The deletion
-		// columns are needed before and after the podcast sync rebuild.
-		schemaStep{name: "podcast_episode_deletion_before_sync", run: migratePodcastEpisodeDeletion},
-		schemaStep{name: "podcast_sync", run: migratePodcastSync},
-		schemaStep{name: "podcast_episode_deletion", run: migratePodcastEpisodeDeletion},
-		schemaStep{name: "podcast_retention", run: migratePodcastRetention},
-		schemaStep{name: "podcast_episode_artwork", run: migratePodcastEpisodeArtwork},
+		// The podcast_* steps that once ran here were removed with podcast
+		// support; drop_podcast below removes what they left behind.
 		schemaStep{name: "indexes", run: createIndexes, everyStart: true},
-		schemaStep{name: "podcast_catalog_creations", run: migratePodcastCatalogCreations},
 		schemaStep{name: "music_libraries", run: migrateMusicLibraries},
 		schemaStep{name: "music_identity_conflicts", run: migrateMusicIdentityConflicts},
 		// The sets rebuild of the music library migration drops the sets
 		// indexes; recreate them in the same start.
 		schemaStep{name: "indexes_after_rebuilds", run: createIndexes, everyStart: true},
+		// After the sets rebuild above, so the column it drops is final.
+		schemaStep{name: "drop_podcast", run: dropPodcastSchema},
 		schemaStep{name: "saved_queues", run: initializeSavedQueues},
 		// Creates its tables and applies the history retention.
 		schemaStep{name: "music_history", run: initializeMusicHistory, everyStart: true},
@@ -517,20 +457,8 @@ CREATE TABLE IF NOT EXISTS api_tokens (
 );
 `,
 	},
-	{
-		name: "add_sets_is_podcast",
-		sql:  `ALTER TABLE sets ADD COLUMN is_podcast INTEGER NOT NULL DEFAULT 0;`,
-	},
-	// The two backoff columns were once one two-statement migration, which a
-	// crash could leave half applied; one statement each heals that case.
-	{
-		name: "add_podcast_feed_backoff_failures",
-		sql:  `ALTER TABLE podcast_feeds ADD COLUMN consecutive_failures INTEGER NOT NULL DEFAULT 0;`,
-	},
-	{
-		name: "add_podcast_feed_backoff_next_check",
-		sql:  `ALTER TABLE podcast_feeds ADD COLUMN next_check_at DATETIME;`,
-	},
+	// add_sets_is_podcast and the two podcast feed backoff migrations were
+	// removed with podcast support (drop_podcast removes their columns).
 	{
 		// Adds the "finished" flag used by GetProgress / SetProgress on the
 		// playback_progress table.  Databases created before this column was

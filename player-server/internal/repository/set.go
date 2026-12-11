@@ -11,8 +11,8 @@ import (
 // CreateSet inserts a new set and returns the generated ID.
 func (s *SQLite) CreateSet(ctx context.Context, set *model.Set) (int64, error) {
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO sets (library_id, name, root_path, cover_thumbnail_path, is_podcast, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		nullLibraryID(set.LibraryID), set.Name, set.RootPath, sqlNullString(set.CoverThumbnailPath), boolToInt(set.IsPodcast), set.CreatedAt,
+		`INSERT INTO sets (library_id, name, root_path, cover_thumbnail_path, created_at) VALUES (?, ?, ?, ?, ?)`,
+		nullLibraryID(set.LibraryID), set.Name, set.RootPath, sqlNullString(set.CoverThumbnailPath), set.CreatedAt,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("insert set: %w", err)
@@ -31,8 +31,7 @@ func scanSet(row sqlScanner) (*model.Set, error) {
 	var st model.Set
 	var cover sql.NullString
 	var libraryID sql.NullInt64
-	var isPodcast int
-	err := row.Scan(&st.ID, &libraryID, &st.Name, &st.RootPath, &cover, &isPodcast, &st.CreatedAt)
+	err := row.Scan(&st.ID, &libraryID, &st.Name, &st.RootPath, &cover, &st.CreatedAt)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -41,11 +40,10 @@ func scanSet(row sqlScanner) (*model.Set, error) {
 	}
 	st.LibraryID = libraryID.Int64
 	st.CoverThumbnailPath = cover.String
-	st.IsPodcast = isPodcast != 0
 	return &st, nil
 }
 
-const setSelectCols = `id, library_id, name, root_path, cover_thumbnail_path, is_podcast, created_at`
+const setSelectCols = `id, library_id, name, root_path, cover_thumbnail_path, created_at`
 
 // GetSetByID retrieves a set by ID.
 func (s *SQLite) GetSetByID(ctx context.Context, id int64) (*model.Set, error) {
@@ -63,8 +61,8 @@ func (s *SQLite) ListSets(ctx context.Context) ([]model.Set, error) {
 // UpdateSet modifies a set's fields.
 func (s *SQLite) UpdateSet(ctx context.Context, set *model.Set) error {
 	_, err := s.db.ExecContext(ctx,
-		`UPDATE sets SET library_id = ?, name = ?, root_path = ?, cover_thumbnail_path = ?, is_podcast = ? WHERE id = ?`,
-		nullLibraryID(set.LibraryID), set.Name, set.RootPath, sqlNullString(set.CoverThumbnailPath), boolToInt(set.IsPodcast), set.ID,
+		`UPDATE sets SET library_id = ?, name = ?, root_path = ?, cover_thumbnail_path = ? WHERE id = ?`,
+		nullLibraryID(set.LibraryID), set.Name, set.RootPath, sqlNullString(set.CoverThumbnailPath), set.ID,
 	)
 	if err != nil {
 		return fmt.Errorf("update set: %w", err)

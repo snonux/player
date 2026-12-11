@@ -625,7 +625,6 @@ List all sets visible to the authenticated user.
     "name": "Movies",
     "root_path": "movies",
     "cover_thumbnail_path": "/media/movies/.cover.jpg",
-    "is_podcast": false,
     "permissions": [
       { "set_id": 1, "user_id": 3, "role": "viewer", "created_at": "2026-01-01T00:00:00Z" }
     ],

@@ -20,8 +20,8 @@ func TestMusicAlbums(t *testing.T) {
 	song := func(id, set int64, disc, track int, folder, title, artist string) model.Media {
 		return model.Media{ID: id, SetID: set, Type: model.MediaTypeAudio, FileName: folder + ".mp3", RelPath: folder + "/song.mp3", Duration: 12, ThumbnailPath: "cover", Music: &model.MusicMetadata{Album: title, AlbumArtist: artist, Disc: disc, Track: track}}
 	}
-	songs := []model.Media{song(1, 1, 2, 1, "Disc2", " Album  ", " A "), song(2, 2, 1, 2, "Disc1", "album", "a"), song(3, 1, 1, 1, "Disc1", "ALBUM", "A"), song(4, 3, 1, 1, "hidden", "album", "a"), song(5, 4, 1, 1, "podcast", "album", "a"), song(6, 5, 1, 1, "book", "album", "a"), song(7, 1, 0, 0, "unknown", "album", "a")}
-	albums, err := MusicAlbums(context.Background(), albumSource{sets: []model.Set{{ID: 1}, {ID: 2}, {ID: 4, IsPodcast: true}, {ID: 5, Name: "Audiobooks"}}, songs: songs}, 1)
+	songs := []model.Media{song(1, 1, 2, 1, "Disc2", " Album  ", " A "), song(2, 2, 1, 2, "Disc1", "album", "a"), song(3, 1, 1, 1, "Disc1", "ALBUM", "A"), song(4, 3, 1, 1, "hidden", "album", "a"), song(6, 5, 1, 1, "book", "album", "a"), song(7, 1, 0, 0, "unknown", "album", "a")}
+	albums, err := MusicAlbums(context.Background(), albumSource{sets: []model.Set{{ID: 1}, {ID: 2}, {ID: 5, Name: "Audiobooks"}}, songs: songs}, 1)
 	if err != nil || len(albums) != 1 {
 		t.Fatalf("albums=%+v err=%v", albums, err)
 	}

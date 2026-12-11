@@ -1344,7 +1344,7 @@ func TestSQLite_SchemaInitialization(t *testing.T) {
 		}
 	})
 
-	t.Run("fresh database includes podcast column and foreign keys", func(t *testing.T) {
+	t.Run("fresh database has no podcast column and enables foreign keys", func(t *testing.T) {
 		s := newTestStore(t)
 		defer s.Close()
 
@@ -1370,8 +1370,8 @@ func TestSQLite_SchemaInitialization(t *testing.T) {
 		if err := rows.Err(); err != nil {
 			t.Fatalf("rows: %v", err)
 		}
-		if isPodcastColumn != 1 {
-			t.Fatalf("expected one is_podcast column, got %d", isPodcastColumn)
+		if isPodcastColumn != 0 {
+			t.Fatalf("podcast support was removed, yet sets has an is_podcast column")
 		}
 
 		var foreignKeys int
@@ -1481,7 +1481,7 @@ INSERT INTO media (set_id, rel_path, file_name, abs_path, type) VALUES
 		}
 	})
 
-	t.Run("stale pre-podcast sets schema is upgraded", func(t *testing.T) {
+	t.Run("stale old sets schema is upgraded without a podcast column", func(t *testing.T) {
 		db, err := sql.Open("sqlite", ":memory:")
 		if err != nil {
 			t.Fatalf("open: %v", err)
@@ -1528,8 +1528,8 @@ CREATE TABLE sets (
 		if err := rows.Err(); err != nil {
 			t.Fatalf("rows: %v", err)
 		}
-		if isPodcastColumn != 1 {
-			t.Fatalf("expected one is_podcast column, got %d", isPodcastColumn)
+		if isPodcastColumn != 0 {
+			t.Fatalf("podcast support was removed, yet sets has an is_podcast column")
 		}
 	})
 }

@@ -419,8 +419,8 @@ func TestFSScanner_Scan(t *testing.T) {
 		if createdSets[0].RootPath != "qa-stable-podcast-1" {
 			t.Fatalf("expected qa-stable-podcast-1 root path, got %+v", createdSets[0])
 		}
-		if createdSets[1].RootPath != "podcast" || !createdSets[1].IsPodcast {
-			t.Fatalf("expected podcast root path marked as podcast, got %+v", createdSets[1])
+		if createdSets[1].RootPath != "podcast" {
+			t.Fatalf("expected podcast root path, got %+v", createdSets[1])
 		}
 	})
 

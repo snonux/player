@@ -100,7 +100,7 @@ func (s *SQLite) ListSetIDsByLibrary(ctx context.Context, libraryID int64) ([]in
 // non-nil, only those sets contribute (caller ACL). Nil means all sets.
 func (s *SQLite) MusicLibraryStats(ctx context.Context, libraryID int64, allowedSetIDs []int64) (*model.MusicLibraryStats, error) {
 	stats := &model.MusicLibraryStats{}
-	setQuery := `SELECT COUNT(*) FROM sets WHERE library_id = ? AND is_podcast = 0`
+	setQuery := `SELECT COUNT(*) FROM sets WHERE library_id = ?`
 	args := []any{libraryID}
 	if allowedSetIDs != nil {
 		if len(allowedSetIDs) == 0 {
@@ -118,7 +118,7 @@ func (s *SQLite) MusicLibraryStats(ctx context.Context, libraryID int64, allowed
 SELECT COUNT(*), COALESCE(SUM(file_size_bytes), 0), COALESCE(SUM(duration), 0)
 FROM media m
 JOIN sets st ON st.id = m.set_id
-WHERE st.library_id = ? AND st.is_podcast = 0 AND m.type = 'audio' AND m.deleted_at IS NULL`
+WHERE st.library_id = ? AND m.type = 'audio' AND m.deleted_at IS NULL`
 	mediaArgs := []any{libraryID}
 	if allowedSetIDs != nil {
 		ph, setArgs := intPlaceholders(allowedSetIDs)

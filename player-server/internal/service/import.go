@@ -14,9 +14,8 @@ import (
 )
 
 // ImportMediaFile probes an existing media file on disk, generates a thumbnail if
-// needed, and updates the media row with extracted metadata. It is used by both
-// UploadMedia (after writing an uploaded file) and the podcast downloader (after
-// fetching an episode enclosure).
+// needed, and updates the media row with extracted metadata. UploadMedia calls
+// it after writing an uploaded file.
 //
 // If the row cannot be updated, the thumbnail generated here is removed
 // again: the callers then delete the file and the row, and nothing would

@@ -59,9 +59,7 @@ func MusicAlbums(ctx context.Context, source CatalogSource, userID int64) ([]Alb
 	}
 	permitted := map[int64]model.Set{}
 	for _, set := range sets {
-		if !set.IsPodcast {
-			permitted[set.ID] = set
-		}
+		permitted[set.ID] = set
 	}
 	audioType := model.MediaTypeAudio
 	media, err := source.ListMedia(ctx, userID, MediaQueryFilter{Type: &audioType})

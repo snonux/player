@@ -136,7 +136,7 @@ func diffLines(want, got string) string {
 // migrated set is assigned the default library), while a fresh schema keeps
 // the column nullable. Both reject nothing the server writes.
 func allowKnownDivergence(shape string) string {
-	const migrated = "table sets\n  col cover_thumbnail_path TEXT notnull=0 default= pk=0\n  col created_at DATETIME notnull=0 default=CURRENT_TIMESTAMP pk=0\n  col id INTEGER notnull=0 default= pk=1\n  col is_podcast INTEGER notnull=1 default=0 pk=0\n  col library_id INTEGER notnull=1"
+	const migrated = "table sets\n  col cover_thumbnail_path TEXT notnull=0 default= pk=0\n  col created_at DATETIME notnull=0 default=CURRENT_TIMESTAMP pk=0\n  col id INTEGER notnull=0 default= pk=1\n  col library_id INTEGER notnull=1"
 	return strings.Replace(shape, migrated, strings.TrimSuffix(migrated, "1")+"0", 1)
 }
 

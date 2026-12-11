@@ -70,7 +70,6 @@ func inventoryDestinationUnused(ctx context.Context, tx *sql.Tx, id int64) (bool
 	for _, query := range []string{
 		`SELECT EXISTS(SELECT 1 FROM saved_queues,json_each(snapshot,'$.entries') WHERE json_extract(json_each.value,'$.media_id')=?)`,
 		`SELECT EXISTS(SELECT 1 FROM shares,json_each(media_ids) WHERE json_each.value=?)`,
-		`SELECT EXISTS(SELECT 1 FROM podcast_episodes WHERE media_id=?)`,
 	} {
 		var used bool
 		if err := tx.QueryRowContext(ctx, query, id).Scan(&used); err != nil {

@@ -205,8 +205,7 @@ func countPlay(ctx context.Context, store repository.ProgressUpdateStore, acc *m
 }
 
 // newerPositionExists reports whether a position save at observedAt is
-// stale. A store that knows edit barriers (resets, and for the server copy
-// of a podcast episode the position register's own clock) decides; other
+// stale. A store that knows edit barriers (progress resets) decides; other
 // stores compare with the stored progress row.
 func newerPositionExists(ctx context.Context, store repository.ProgressUpdateStore, existing *model.PlaybackProgress, userID, mediaID int64, observedAt time.Time) (bool, error) {
 	if barrier, ok := store.(interface {

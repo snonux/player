@@ -128,15 +128,9 @@ func TestPersonalMusicListeningThresholdAccountsAndRetry(t *testing.T) {
 	if err != nil || stats[media].PersonalPlayCount != 2 {
 		t.Fatalf("event account %+v %v", stats, err)
 	}
-	for _, name := range []string{"book.m4b", "episode.mp3"} {
-		source := set
-		if name == "episode.mp3" {
-			source, err = store.CreateSet(ctx, &model.Set{Name: "Podcasts", RootPath: "/pod", IsPodcast: true, CreatedAt: now})
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
-		id, err := store.CreateMedia(ctx, &model.Media{SetID: source, Type: model.MediaTypeAudio, FileName: name, RelPath: name, AbsPath: "/music/" + name, CreatedAt: now})
+	// Audiobooks (.m4b) never count as music plays.
+	for _, name := range []string{"book.m4b"} {
+		id, err := store.CreateMedia(ctx, &model.Media{SetID: set, Type: model.MediaTypeAudio, FileName: name, RelPath: name, AbsPath: "/music/" + name, CreatedAt: now})
 		if err != nil {
 			t.Fatal(err)
 		}

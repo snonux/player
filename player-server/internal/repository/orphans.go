@@ -37,10 +37,6 @@ var userOwned = []ownedRows{
 	{"media_notes", "user_id"},
 	{"media_bookmarks", "user_id"},
 	{"shares", "created_by"},
-	{"podcast_status", "user_id"},
-	{"podcast_subscriptions", "user_id"},
-	{"podcast_episode_state", "user_id"},
-	{"podcast_catalog_creations", "user_id"},
 	{"radio_bookmarks", "user_id"},
 }
 
