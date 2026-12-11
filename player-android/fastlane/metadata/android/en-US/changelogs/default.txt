@@ -1,1 +1,1 @@
-Bug fixes and small improvements. When a playlist import finds a song in more than one library, the app now asks which library to use. Speaker playback shows the server's reason when a load is refused, a paused jukebox now shows as paused, and an unresponsive jukebox is marked as such. The music identity admin screen no longer mislabels missing files.
+Maintenance release to keep the app in step with the server. No changes in the app itself; the server drops the last leftovers of the removed podcast feature.
