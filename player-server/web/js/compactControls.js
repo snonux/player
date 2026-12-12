@@ -55,7 +55,8 @@ export function initCompactControls(player) {
   if (lyricsToggle) transport.insertBefore(lyricsToggle, player.querySelector('#btn-fullscreen'));
   transport.insertBefore(more, player.querySelector('#btn-fullscreen'));
   // No Popover API: keep at most five strip controls besides the menu button
-  // (playback group counts as one; cast/fullscreen/image stay with their media).
+  // (playback group counts as one; cast/fullscreen/crop/image stay with their
+  // media; the fullscreen-only crop toggle never counts against the five).
   if (!supportsPopover) foldOverflow(transport, panel, more);
 
   player.appendChild(panel);
@@ -135,9 +136,9 @@ function foldOverflow(transport, panel, more) {
     more,
     transport.querySelector('#btn-cast'),
     transport.querySelector('#btn-fullscreen'),
-    transport.querySelector('#crop-indicator'),
+    transport.querySelector('#btn-crop'),
   ]);
-  let visible = [...reserved].filter(Boolean).filter(el => el !== more && el.id !== 'crop-indicator').length;
+  let visible = [...reserved].filter(Boolean).filter(el => el !== more && el.id !== 'btn-crop').length;
   for (const child of [...transport.children]) {
     if (reserved.has(child) || child.classList?.contains('image-only')) continue;
     if (visible < 5) {

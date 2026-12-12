@@ -186,6 +186,7 @@ export function toggleCrop() {
   if (!document.fullscreenElement) return;
   cropMode = !cropMode;
   e.player.classList.toggle('crop-mode', cropMode);
+  updateCropButton();
   if (!cropMode) {
     resetCropPosition();
   } else {
@@ -199,6 +200,17 @@ function applyCropPosition() {
   e.player.style.setProperty('--crop-x', cropPositionX + '%');
   e.player.style.setProperty('--crop-y', cropPositionY + '%');
   updateCropIndicator();
+}
+
+// The fullscreen ✂️ toggle reports its state to assistive technology and
+// flips its label to the action the next press performs.
+function updateCropButton() {
+  const btn = els().btnCrop;
+  if (!btn?.setAttribute) return;
+  btn.setAttribute('aria-pressed', String(cropMode));
+  const label = cropMode ? 'Show whole picture (c)' : 'Crop to screen (c)';
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
 }
 
 function updateCropIndicator() {
@@ -231,6 +243,7 @@ export function clearCropMode() {
   cropMode = false;
   const e = els();
   e.player?.classList.remove('crop-mode');
+  updateCropButton();
   resetCropPosition();
 }
 

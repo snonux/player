@@ -32,6 +32,7 @@ import '../widgets/cast_controls.dart';
 import '../widgets/playback_loading_view.dart';
 import '../widgets/personal_media_actions.dart';
 import '../widgets/overflow_menu.dart';
+import '../widgets/video_crop.dart';
 import '../services/personal_media_store.dart';
 import 'cast_screen_mixin.dart';
 import 'playback_preparation_mixin.dart';
@@ -162,6 +163,13 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
   bool _shuffle = false;
   bool _advancing = false;
   bool _resumeFullscreen = false;
+
+  // Crop to screen in fullscreen (see video_crop.dart). It outlives each
+  // Chewie controller, so a cropped playlist stays cropped when the next
+  // video reopens fullscreen; leaving fullscreen turns it off, as on the web.
+  // Not disposed in [dispose]: Chewie's fullscreen route may still be
+  // unmounting its listeners then, and an idle notifier holds no resources.
+  final ValueNotifier<bool> _cropToScreen = ValueNotifier<bool>(false);
   bool _expandedSequence = false;
   List<Media>? _canonicalVideos;
 
@@ -680,7 +688,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
     // controls; the unknown-duration controls replace those and get the
     // same notice.
     Widget errorNotice() => _buildPlayerErrorNotice(attempt.request);
-    return ChewieController(
+    final chewie = ChewieController(
       videoPlayerController: controller,
       autoPlay: false,
       looping: false,
@@ -692,6 +700,9 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
       hideControlsTimer: const Duration(seconds: 2),
       errorBuilder: (context, _) => errorNotice(),
       routePageBuilder: _buildFullScreenPage,
+      // Drawn between Chewie's video and its controls; shows the cropped
+      // picture only while fullscreen crop is on.
+      overlay: VideoCropOverlay(controller: controller, crop: _cropToScreen),
       customControls: controller.value.duration <= Duration.zero
           ? _UnknownDurationControls(
               controller: controller,
@@ -701,11 +712,21 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
             )
           : null,
     );
+    // Leaving fullscreen ends the crop, so the next fullscreen starts with
+    // the whole picture. A track change reopens fullscreen on a new
+    // controller without this one leaving it, so the crop carries over.
+    chewie.addListener(() {
+      if (!chewie.isFullScreen && _cropToScreen.value) {
+        _cropToScreen.value = false;
+      }
+    });
+    return chewie;
   }
 
-  /// The page of Chewie's fullscreen route: its default layout, built here
-  /// only to learn which route it is. Chewie does not expose that route, and
-  /// closing fullscreen through Chewie pops whatever route is on top.
+  /// The page of Chewie's fullscreen route: its default layout plus the
+  /// crop-to-screen toggle. Built here also to learn which route it is:
+  /// Chewie does not expose that route, and closing fullscreen through
+  /// Chewie pops whatever route is on top.
   Widget _buildFullScreenPage(
     BuildContext context,
     Animation<double> animation,
@@ -715,14 +736,17 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
     _fullScreenRoute = ModalRoute.of(context);
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      body: GestureDetector(
-        key: const Key('video_player_fullscreen_double_tap'),
-        behavior: HitTestBehavior.opaque,
-        onDoubleTap: () => controllerProvider.controller.toggleFullScreen(),
-        child: Container(
-          alignment: Alignment.center,
-          color: Colors.black,
-          child: controllerProvider,
+      body: VideoCropFullscreenFrame(
+        crop: _cropToScreen,
+        child: GestureDetector(
+          key: const Key('video_player_fullscreen_double_tap'),
+          behavior: HitTestBehavior.opaque,
+          onDoubleTap: () => controllerProvider.controller.toggleFullScreen(),
+          child: Container(
+            alignment: Alignment.center,
+            color: Colors.black,
+            child: controllerProvider,
+          ),
         ),
       ),
     );

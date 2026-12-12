@@ -20,7 +20,6 @@ import { state } from './state.js';
 import {
   clearCropMode,
   initImageViewer,
-  resetCropPosition,
   resetImageZoom,
   pauseSlideshow,
   stopSlideshow,
@@ -183,6 +182,7 @@ const els = () => ({
   timeElapsed: document.getElementById('time-elapsed'),
   timeTotal: document.getElementById('time-total'),
   cropIndicator: document.getElementById('crop-indicator'),
+  btnCrop: document.getElementById('btn-crop'),
 });
 
 export function initPlayer(options = {}) {
@@ -351,6 +351,8 @@ function bindControlButtons(e) {
   e.btnNext?.addEventListener('click', () => isImageMode() ? navigateImage(1, { manual: true }) : triggerNext({ forcePlay: true }));
   e.btnMute?.addEventListener('click', toggleMute);
   e.btnFs?.addEventListener('click', toggleFullscreen);
+  // Same action as the c key: crop the fullscreen picture to the screen.
+  e.btnCrop?.addEventListener('click', toggleCrop);
   e.btnMinimize?.addEventListener('click', minimizePlayer);
   e.btnRestore?.addEventListener('click', toggleMinimize);
   e.bigPlay?.addEventListener('click', togglePlay);
@@ -1319,8 +1321,8 @@ export function exitFullscreenIfNeeded() {
   if (document.fullscreenElement) {
     document.exitFullscreen().catch(() => {});
     const p = els().player;
-    if (p) p.classList.remove('is-fullscreen', 'crop-mode');
-    resetCropPosition();
+    if (p) p.classList.remove('is-fullscreen');
+    clearCropMode();
   }
 }
 

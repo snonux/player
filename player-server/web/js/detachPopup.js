@@ -1,6 +1,6 @@
 import { initSongNotifications } from './song-notifications.js';
 import { API } from './api.js';
-import { hasPendingPlay, initPlayer, loadMediaDirect, requestPlay, togglePlay, currentPlaybackSpeed, setPlaybackSpeed, stepPlaybackSpeed, currentPlaybackLoudness, setPlaybackLoudness, setPlaybackLoudnessContext, currentSleepDeadline, setSleepDeadline, pausePlayback } from './player.js';
+import { hasPendingPlay, initPlayer, loadMediaDirect, requestPlay, togglePlay, currentPlaybackSpeed, setPlaybackSpeed, stepPlaybackSpeed, currentPlaybackLoudness, setPlaybackLoudness, setPlaybackLoudnessContext, currentSleepDeadline, setSleepDeadline, pausePlayback, toggleCrop } from './player.js';
 import { initModalFocus } from './modal-focus.js';
 import { initNotes } from './notes.js';
 import { closeAllModals } from './dom.js';
@@ -125,6 +125,11 @@ document.addEventListener('keydown', (ev) => {
   } else if (ev.key === 'f') {
     ev.preventDefault();
     toggleFullscreen();
+  } else if (ev.key === 'c') {
+    // Crop to screen, like the main window's c key and the fullscreen ✂️
+    // button (initPlayer binds that button here too); no-op when windowed.
+    ev.preventDefault();
+    toggleCrop();
   } else if (ev.key === 'ArrowLeft' || ev.key === 'h') {
     ev.preventDefault();
     seekRelative(ev.repeat ? -15 : -5);

@@ -1444,6 +1444,53 @@ void main() {
       await _leavePlayingScreen(tester);
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+    testWidgets('fullscreen crop-to-screen toggle crops and resets on exit',
+        (tester) async {
+      _usePlayablePlatform();
+      _recordOrientations(tester);
+      await _pumpScreen(tester, _FakeApiClient(), mediaTitle: 'movie.mp4');
+      await tester.pumpAndSettle();
+      final chewie = await _enterFullScreen(tester);
+      final toggle = find.byKey(const Key('video_crop_toggle'));
+      final overlay = find.byKey(const Key('video_crop_overlay'));
+
+      // Fullscreen starts clean: the toggle waits for a touch.
+      expect(toggle, findsOneWidget);
+      expect(toggle.hitTestable(), findsNothing);
+      expect(overlay, findsNothing);
+
+      await tester.tapAt(const Offset(200, 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(toggle.hitTestable(), findsOneWidget);
+      expect(tester.getSize(toggle).width, greaterThanOrEqualTo(48));
+      expect(find.byTooltip('Crop to screen'), findsOneWidget);
+
+      await tester.tap(toggle);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(overlay, findsOneWidget);
+      expect(find.byTooltip('Show whole picture'), findsOneWidget);
+
+      // It fades again; a stray corner tap while hidden changes nothing...
+      await tester.pump(const Duration(seconds: 4));
+      expect(toggle.hitTestable(), findsNothing);
+      await tester.tapAt(tester.getCenter(toggle));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(overlay, findsOneWidget);
+      expect(find.byTooltip('Show whole picture'), findsOneWidget);
+
+      // ...and leaving fullscreen ends the crop for the next visit.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(chewie.isFullScreen, isFalse);
+      expect(overlay, findsNothing);
+      await _enterFullScreen(tester);
+      expect(overlay, findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await _leavePlayingScreen(tester);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
     testWidgets('a take-over while in fullscreen keeps the new screen on top',
         (tester) async {
       _usePlayablePlatform();

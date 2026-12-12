@@ -28,7 +28,7 @@ const controlsShown = (page: Page) => page.locator('#player .controls').evaluate
   return s.opacity === '1' && s.pointerEvents !== 'none';
 });
 
-test('fullscreen video reveals the progress bar and preview when the mouse reaches the bottom', async ({ page }) => {
+async function playFixtureVideo(page: Page) {
   const response = await page.request.get('/api/v1/media?limit=500');
   const item = (await response.json()).find((m: { type: string; file_name: string }) => m.type === 'video' && m.file_name.endsWith('.mp4'));
   expect(item, 'fixture library must contain an MP4').toBeTruthy();
@@ -40,6 +40,11 @@ test('fullscreen video reveals the progress bar and preview when the mouse reach
   const video = page.locator('#media-video');
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => Number.isFinite(v.duration) && v.duration > 0 && v.readyState >= 2)).toBe(true);
   await video.evaluate((v: HTMLVideoElement) => v.pause());
+  return video;
+}
+
+test('fullscreen video reveals the progress bar and preview when the mouse reaches the bottom', async ({ page }) => {
+  const video = await playFixtureVideo(page);
 
   await page.locator('#btn-fullscreen').click();
   await expect.poll(() => page.evaluate(() => document.fullscreenElement?.id)).toBe('player');
@@ -80,4 +85,43 @@ test('fullscreen video reveals the progress bar and preview when the mouse reach
 
   await page.keyboard.press('Escape');
   await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(false);
+});
+
+// Crop to screen: a labelled ✂️ toggle in the fullscreen controls fills the
+// display (object-fit: cover) and is released again when fullscreen ends.
+test('fullscreen crop-to-screen button fills the display and resets on exit', async ({ page }) => {
+  const video = await playFixtureVideo(page);
+  const crop = page.locator('#btn-crop');
+  // Windowed: crop has no meaning, so the button stays out of the strip.
+  await expect(crop).toBeHidden();
+
+  await page.locator('#btn-fullscreen').click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.id)).toBe('player');
+  const box = (await page.locator('#player').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 4);
+  await expect.poll(() => controlsShown(page)).toBe(true);
+  await expect(crop).toBeVisible();
+  await expect(crop).toHaveAttribute('aria-pressed', 'false');
+  await expect(crop).toHaveAccessibleName('Crop to screen (c)');
+  const size = (await crop.boundingBox())!;
+  expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44);
+  const fit = () => video.evaluate((v) => getComputedStyle(v).objectFit);
+  expect(await fit()).toBe('contain');
+
+  await crop.click();
+  await expect(crop).toHaveAttribute('aria-pressed', 'true');
+  await expect(crop).toHaveAccessibleName('Show whole picture (c)');
+  expect(await fit()).toBe('cover');
+  // The c key and the button share one state.
+  await page.keyboard.press('c');
+  await expect(crop).toHaveAttribute('aria-pressed', 'false');
+  expect(await fit()).toBe('contain');
+  await crop.click();
+  expect(await fit()).toBe('cover');
+
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(false);
+  await expect(crop).toHaveAttribute('aria-pressed', 'false');
+  expect(await fit()).not.toBe('cover');
+  await expect(crop).toBeHidden();
 });
