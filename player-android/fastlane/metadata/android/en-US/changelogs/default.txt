@@ -1,1 +1,1 @@
-Maintenance release to keep the app in step with the server. No changes in the app itself; the server drops the last leftovers of the removed podcast feature.
+Fullscreen video can now be cropped to the screen: tap the picture and use the crop button in the corner to fill the display without black bars, and tap it again to see the whole picture. The crop stays on for the next video in fullscreen and ends when you leave fullscreen.
