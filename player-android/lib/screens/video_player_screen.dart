@@ -166,7 +166,8 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
 
   // Crop to screen in fullscreen (see video_crop.dart). It outlives each
   // Chewie controller, so a cropped playlist stays cropped when the next
-  // video reopens fullscreen; leaving fullscreen turns it off, as on the web.
+  // video reopens fullscreen; leaving fullscreen turns it off, as on the web
+  // (see the listener in [_createChewieController]).
   // Not disposed in [dispose]: Chewie's fullscreen route may still be
   // unmounting its listeners then, and an idle notifier holds no resources.
   final ValueNotifier<bool> _cropToScreen = ValueNotifier<bool>(false);
@@ -713,9 +714,14 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
           : null,
     );
     // Leaving fullscreen ends the crop, so the next fullscreen starts with
-    // the whole picture. A track change reopens fullscreen on a new
-    // controller without this one leaving it, so the crop carries over.
+    // the whole picture. A track change does close this controller's
+    // fullscreen route too ([_leaveFullScreen] during the restart, after
+    // which Chewie calls exitFullScreen on it), but the next video reopens
+    // fullscreen ([_resumeFullscreen]), so that exit keeps the crop, as on
+    // the web. The listener is never removed: it only touches the
+    // long-lived notifier.
     chewie.addListener(() {
+      if (_resumeFullscreen || _restarting) return;
       if (!chewie.isFullScreen && _cropToScreen.value) {
         _cropToScreen.value = false;
       }

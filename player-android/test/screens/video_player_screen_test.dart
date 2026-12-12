@@ -537,6 +537,46 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+  testWidgets('fullscreen crop carries over when the next video starts',
+      (tester) async {
+    final platform = _usePlayablePlatform()..resetPositionOnCreate = true;
+    Media item(int id) => Media.fromJson({
+          'id': id,
+          'set_id': 1,
+          'type': 'video',
+          'file_name': 'item$id.mp4',
+          'rel_path': 'videos/item$id.mp4',
+        });
+    await _pumpScreen(tester, _FakeApiClient(),
+        mediaId: '42',
+        traverseFolders: true,
+        mediaUrl: 'http://localhost:8080/api/v1/media/42/download',
+        progressQueue: _FakeProgressQueue(),
+        sequence: [item(42), item(43)]);
+    await tester.pumpAndSettle();
+    await _enterFullScreen(tester);
+    await tester.tapAt(const Offset(200, 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key('video_crop_toggle')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('video_crop_overlay')), findsOneWidget);
+
+    platform.position = const Duration(seconds: 100);
+    platform.events.add(VideoEvent(eventType: VideoEventType.completed));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+    }
+    expect(platform.lastSource?.uri, contains('/43/download'));
+    final chewie = tester
+        .widget<Chewie>(find.byType(Chewie, skipOffstage: false))
+        .controller;
+    expect(chewie.isFullScreen, isTrue);
+    expect(find.byKey(const Key('video_crop_overlay')), findsOneWidget,
+        reason: 'a playlist watched cropped stays cropped, as on the web');
+    await _leavePlayingScreen(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets(
       'native video completion advances past artwork and wraps from zero',
       (tester) async {

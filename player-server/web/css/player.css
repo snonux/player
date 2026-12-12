@@ -169,6 +169,15 @@
 .player.is-fullscreen:not(.has-video):not(.has-image) .fullscreen-only {
   display: none;
 }
+/* The anchor label inside the button can read "37,62" after nudging, so the
+   crop toggle grows with it instead of overflowing the 44px square. */
+.player .transport-controls .icon-btn.crop-btn,
+.player.detached .transport-controls .icon-btn.crop-btn {
+  flex: 0 0 auto;
+  width: auto;
+  padding: 0 0.5rem;
+  white-space: nowrap;
+}
 .player .crop-btn[aria-pressed="true"] {
   color: var(--accent);
   box-shadow: inset 0 0 0 2px var(--accent);
