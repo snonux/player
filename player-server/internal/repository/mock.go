@@ -52,6 +52,7 @@ type MockStore struct {
 	UserRepo                MockUserRepo
 	APITokenRepo            MockAPITokenRepo
 	SetRepo                 MockSetRepo
+	HiddenSetRepo           MockHiddenSetRepo
 	SetPermissionRepo       MockSetPermissionRepo
 	MediaRepo               MockMediaRepo
 	TagRepo                 MockTagRepo
@@ -157,6 +158,16 @@ func (m *MockStore) UpdateSet(ctx context.Context, set *model.Set) error {
 // DeleteSet implements SetRepo.
 func (m *MockStore) DeleteSet(ctx context.Context, id int64) error {
 	return m.SetRepo.DeleteSet(ctx, id)
+}
+
+// ListHiddenSetIDs implements HiddenSetRepo.
+func (m *MockStore) ListHiddenSetIDs(ctx context.Context, userID int64) ([]int64, error) {
+	return m.HiddenSetRepo.ListHiddenSetIDs(ctx, userID)
+}
+
+// SetSetHidden implements HiddenSetRepo.
+func (m *MockStore) SetSetHidden(ctx context.Context, userID, setID int64, hidden bool) error {
+	return m.HiddenSetRepo.SetSetHidden(ctx, userID, setID, hidden)
 }
 
 // GrantPermission implements SetPermissionRepo.
@@ -671,6 +682,28 @@ func (m *MockSetRepo) UpdateSet(ctx context.Context, set *model.Set) error {
 func (m *MockSetRepo) DeleteSet(ctx context.Context, id int64) error {
 	if m.DeleteSetFunc != nil {
 		return m.DeleteSetFunc(ctx, id)
+	}
+	return nil
+}
+
+// MockHiddenSetRepo is a fake HiddenSetRepo.
+type MockHiddenSetRepo struct {
+	ListHiddenSetIDsFunc func(ctx context.Context, userID int64) ([]int64, error)
+	SetSetHiddenFunc     func(ctx context.Context, userID, setID int64, hidden bool) error
+}
+
+// ListHiddenSetIDs calls ListHiddenSetIDsFunc or returns nil.
+func (m *MockHiddenSetRepo) ListHiddenSetIDs(ctx context.Context, userID int64) ([]int64, error) {
+	if m.ListHiddenSetIDsFunc != nil {
+		return m.ListHiddenSetIDsFunc(ctx, userID)
+	}
+	return nil, nil
+}
+
+// SetSetHidden calls SetSetHiddenFunc or returns nil.
+func (m *MockHiddenSetRepo) SetSetHidden(ctx context.Context, userID, setID int64, hidden bool) error {
+	if m.SetSetHiddenFunc != nil {
+		return m.SetSetHiddenFunc(ctx, userID, setID, hidden)
 	}
 	return nil
 }

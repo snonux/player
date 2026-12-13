@@ -100,6 +100,7 @@ import {
   renderSets,
   selectSetByHotkey,
   setSetByDelta,
+  toggleHiddenTarget,
   toggleSetSelection,
   updateSetRowsUI,
 } from './views/sets.js';
@@ -408,6 +409,7 @@ function keyboardHandlers() {
     nextSet: () => setSetByDelta(1),
     prevSet: () => setSetByDelta(-1),
     selectSetByHotkey: (key) => selectSetByHotkey(key),
+    toggleSetHidden: () => { void toggleHiddenTarget(); },
     isSidebarOpen: () => document.getElementById('sidebar')?.classList.contains('open'),
     // True only for a focused set row: Space toggles that set's selection.
     // Sidebar buttons (Close, a row's Regenerate cover) keep Space as

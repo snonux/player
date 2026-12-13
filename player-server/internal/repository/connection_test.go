@@ -104,6 +104,7 @@ func seedOwned(t *testing.T, s *SQLite, name string) owned {
 	must(s.GrantPermission(ctx, &model.SetPermission{SetID: setID, UserID: userID, Role: model.RoleViewer, CreatedAt: now}))
 	_, err = s.ToggleFavorite(ctx, userID, mediaID)
 	must(err)
+	must(s.SetSetHidden(ctx, userID, setID, true))
 	return o
 }
 
@@ -132,8 +133,8 @@ func TestDeleteUser_CascadesAfterAReplacedConnection(t *testing.T) {
 	if n := userRowCount(t, s, gone.userID); n != 0 {
 		t.Errorf("deleted user still owns %d rows: the cascade did not run", n)
 	}
-	if n := userRowCount(t, s, kept.userID); n != 4 {
-		t.Errorf("other user owns %d rows, want 4", n)
+	if n := userRowCount(t, s, kept.userID); n != 5 {
+		t.Errorf("other user owns %d rows, want 5", n)
 	}
 }
 
@@ -150,8 +151,8 @@ func TestDeleteUser_RemovesOwnedRowsWithoutCascade(t *testing.T) {
 	if n := userRowCount(t, s, gone.userID); n != 0 {
 		t.Errorf("deleted user still owns %d rows", n)
 	}
-	if n := userRowCount(t, s, kept.userID); n != 4 {
-		t.Errorf("other user owns %d rows, want 4", n)
+	if n := userRowCount(t, s, kept.userID); n != 5 {
+		t.Errorf("other user owns %d rows, want 5", n)
 	}
 }
 
@@ -211,13 +212,13 @@ func TestRemoveOrphanRows(t *testing.T) {
 		if n := userRowCount(t, s, goneUser.userID); n != 0 {
 			t.Errorf("round %d: deleted user still owns %d rows", round, n)
 		}
-		// The user of the deleted media keeps session, token and permission;
-		// only the favourite pointed at the media.
-		if n := userRowCount(t, s, goneMedia.userID); n != 3 {
-			t.Errorf("round %d: owner of the deleted media has %d rows, want 3", round, n)
+		// The user of the deleted media keeps session, token, permission and
+		// the hidden-set choice; only the favourite pointed at the media.
+		if n := userRowCount(t, s, goneMedia.userID); n != 4 {
+			t.Errorf("round %d: owner of the deleted media has %d rows, want 4", round, n)
 		}
-		if n := userRowCount(t, s, kept.userID); n != 4 {
-			t.Errorf("round %d: untouched user has %d rows, want 4", round, n)
+		if n := userRowCount(t, s, kept.userID); n != 5 {
+			t.Errorf("round %d: untouched user has %d rows, want 5", round, n)
 		}
 		var accumulators, ended int
 		if err := s.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(session_id = 'ended'), 0) FROM playback_accumulator`).Scan(&accumulators, &ended); err != nil || accumulators != 2 || ended != 0 {

@@ -413,6 +413,7 @@ void main() {
       expect(sets, hasLength(1));
       expect(sets[0].id, 1);
       expect(sets[0].name, 'Movies');
+      expect(sets[0].hidden, isFalse);
     });
 
     test('empty — returns empty list', () async {
@@ -421,6 +422,40 @@ void main() {
 
       final client = DioPlayerApiClient(dio: dio);
       expect(await client.listSets(), isEmpty);
+    });
+
+    test('parses hidden on a set the account has hidden', () async {
+      final (:dio, :adapter) = _buildTestDio();
+      adapter.onGet(
+        '/api/v1/sets',
+        (server) => server.reply(200, [
+          {
+            'id': 4,
+            'name': 'Archive',
+            'root_path': 'archive',
+            'cover_thumbnail_path': '',
+            'hidden': true,
+          },
+        ]),
+      );
+
+      final client = DioPlayerApiClient(dio: dio);
+      final sets = await client.listSets();
+      expect(sets.single.hidden, isTrue);
+    });
+  });
+
+  group('setSetHidden', () {
+    test('posts the flag and returns the stored value', () async {
+      final (:dio, :adapter) = _buildTestDio();
+      adapter.onPost(
+        '/api/v1/sets/4/hidden',
+        (server) => server.reply(200, {'hidden': true}),
+        data: {'hidden': true},
+      );
+
+      final client = DioPlayerApiClient(dio: dio);
+      expect(await client.setSetHidden(4, true), isTrue);
     });
   });
 

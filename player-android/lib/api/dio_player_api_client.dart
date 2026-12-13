@@ -168,6 +168,19 @@ class DioPlayerApiClient extends PlayerApiClient
         .toList();
   }
 
+  /// POST /api/v1/sets/{id}/hidden — personal library preference.
+  ///
+  /// The response is `{ "hidden": true | false }`. Repeat calls with the
+  /// same value are safe; the server stores one row per user and set.
+  @override
+  Future<bool> setSetHidden(int setId, bool hidden) async {
+    final response = await rawDio.post<Map<String, dynamic>>(
+      '$_kApiV1/sets/$setId/hidden',
+      data: {'hidden': hidden},
+    );
+    return response.data?['hidden'] as bool? ?? hidden;
+  }
+
   /// Browses the folder tree within a set, optionally scoped to [parent].
   ///
   /// GET /api/v1/sets/{id}/browse?parent=...

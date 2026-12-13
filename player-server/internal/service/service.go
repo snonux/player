@@ -99,13 +99,19 @@ type MediaQueryFilter struct {
 	Offset      int              // Offset skips rows before returning results.
 }
 
-// MediaBrowseService handles read-only browsing and media streaming operations.
+// MediaBrowseService handles browsing, media streaming, and the per-user
+// choice to hide a set from the sets overview.
 type MediaBrowseService interface {
 	GetLyrics(ctx context.Context, mediaID, userID int64) (*Lyrics, error)
 	// GetAudioFormat reports codec and quality of an audio item; empty when unknown.
 	GetAudioFormat(ctx context.Context, mediaID, userID int64) (*AudioFormat, error)
-	// ListSets returns the sets visible to a user.
+	// ListSets returns the sets visible to a user. Hidden is set for sets
+	// this user has chosen to leave out of the overview; those sets are
+	// still included.
 	ListSets(ctx context.Context, userID int64) ([]model.Set, error)
+	// SetSetHidden records or clears one user's choice to hide a set they
+	// can already browse. A missing set is ErrNotFound; no access is ErrForbidden.
+	SetSetHidden(ctx context.Context, userID, setID int64, hidden bool) error
 	// GetMediaDetail returns media metadata and user-specific related state.
 	GetMediaDetail(ctx context.Context, mediaID, userID int64) (*MediaDetail, error)
 	// ListMedia returns media visible to a user for the given filter.

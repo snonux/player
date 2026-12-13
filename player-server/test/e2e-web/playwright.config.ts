@@ -13,7 +13,7 @@ export default defineConfig({
   // Radio starts its own fake directory and server (playwright.radio.config.ts)
   // and bulk selection needs a touch-enabled context (playwright.selection.config.ts).
   testIgnore: [/scenario-S\d+\.test\.ts$/, /music-.*\.test\.ts$/, /image-gestures\.test\.ts$/,
-    /radio\.test\.ts$/, /media-multiselect\.test\.ts$/],
+    /radio\.test\.ts$/, /media-multiselect\.test\.ts$/, /hidden-sets\.test\.ts$/],
 
   // Run each test file in its own isolated context. Tests within the same
   // file share a browser context by default (serial execution per file).

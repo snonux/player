@@ -95,6 +95,11 @@ class _MediaGridScreenState extends ConsumerState<MediaGridScreen> {
   bool _selecting = false;
   bool _bulkBusy = false;
 
+  /// This account's hide choice for [MediaGridScreen.setId]. Stays false
+  /// until listSets reports otherwise, so the menu offers Hide set before
+  /// that lookup finishes. Browsing does not wait on it.
+  bool _setHidden = false;
+
   void _cancelSelection() => setState(() {
         _selecting = false;
         _selected.clear();
@@ -267,7 +272,39 @@ class _MediaGridScreenState extends ConsumerState<MediaGridScreen> {
         _filter = _filter.copyWith(sortBy: saved);
       });
       _load();
+      _loadSetHidden();
     });
+  }
+
+  /// Reads whether this set is hidden. A failure leaves the menu on Hide set.
+  Future<void> _loadSetHidden() async {
+    try {
+      final sets = await ref.read(apiClientProvider).listSets();
+      if (!mounted) return;
+      final match = sets.where((set) => set.id == widget.setId);
+      setState(() => _setHidden = match.isEmpty ? false : match.first.hidden);
+    } catch (_) {
+      // Hiding is a library preference. The set stays browsable either way.
+    }
+  }
+
+  Future<void> _toggleSetHidden() async {
+    final next = !_setHidden;
+    try {
+      final hidden =
+          await ref.read(apiClientProvider).setSetHidden(widget.setId, next);
+      if (!mounted) return;
+      setState(() => _setHidden = hidden);
+      final name = widget.setName ?? 'Set';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(hidden ? 'Hidden $name' : 'Showing $name')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(mediaErrorMessage(e))),
+      );
+    }
   }
 
   @override
@@ -571,6 +608,14 @@ class _MediaGridScreenState extends ConsumerState<MediaGridScreen> {
                 AppRoutes.folderBrowserPath(widget.setId),
                 extra: widget.setName,
               ),
+            ),
+            OverflowMenuItem(
+              key: const Key('media_grid_hide_set'),
+              icon: _setHidden
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+              label: _setHidden ? 'Show in library' : 'Hide set',
+              onSelected: _toggleSetHidden,
             ),
             OverflowMenuItem(
               key: const Key('media_grid_favorites_filter'),

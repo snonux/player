@@ -49,6 +49,9 @@ func (s subsonicBrowseStub) BrowseSet(context.Context, int64, int64, string) (*s
 func (s subsonicBrowseStub) GetSetCover(context.Context, int64, string, int64) (*service.FileResult, error) {
 	return nil, nil
 }
+func (s subsonicBrowseStub) SetSetHidden(context.Context, int64, int64, bool) error {
+	return nil
+}
 
 func TestSubsonicAuthBrowseSearch(t *testing.T) {
 	now := time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC)

@@ -17,7 +17,8 @@ import (
 	"git.buetow.org/player/player-server/internal/thumb"
 )
 
-// browseService handles read-only browsing and media streaming operations.
+// browseService handles browsing, media streaming, and the per-user choice
+// to hide a set from the sets overview.
 //
 // The thumbnail resolver is injected so the service layer no longer reaches
 // into the filesystem itself; tests can swap in a fake Resolver instead of
@@ -73,7 +74,7 @@ func (s *browseService) ListSets(ctx context.Context, userID int64) ([]model.Set
 	}
 
 	if user != nil && user.IsAdmin {
-		return sets, nil
+		return s.stampHidden(ctx, userID, sets)
 	}
 
 	perms, err := s.store.ListPermissionsByUser(ctx, userID)
@@ -100,7 +101,50 @@ func (s *browseService) ListSets(ctx context.Context, userID int64) ([]model.Set
 		}
 	}
 
-	return filtered, nil
+	return s.stampHidden(ctx, userID, filtered)
+}
+
+// stampHidden marks sets this user has chosen to leave out of the overview.
+// The set stays in the slice: hiding is not an access filter.
+func (s *browseService) stampHidden(ctx context.Context, userID int64, sets []model.Set) ([]model.Set, error) {
+	ids, err := s.store.ListHiddenSetIDs(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list hidden sets: %w", err)
+	}
+	if len(ids) == 0 || len(sets) == 0 {
+		return sets, nil
+	}
+	hidden := make(map[int64]struct{}, len(ids))
+	for _, id := range ids {
+		hidden[id] = struct{}{}
+	}
+	for i := range sets {
+		if _, ok := hidden[sets[i].ID]; ok {
+			sets[i].Hidden = true
+		}
+	}
+	return sets, nil
+}
+
+// SetSetHidden records whether this user wants the set left out of the
+// overview and the Sets list. The caller must already be allowed to browse
+// the set. A missing set is ErrNotFound; no access is ErrForbidden.
+// Repeating the same value is safe.
+func (s *browseService) SetSetHidden(ctx context.Context, userID, setID int64, hidden bool) error {
+	set, err := s.store.GetSetByID(ctx, setID)
+	if err != nil {
+		return fmt.Errorf("get set: %w", err)
+	}
+	if set == nil {
+		return ErrNotFound
+	}
+	if err := s.helper.checkSetPermission(ctx, setID, userID, ""); err != nil {
+		return err
+	}
+	if err := s.store.SetSetHidden(ctx, userID, setID, hidden); err != nil {
+		return fmt.Errorf("set hidden: %w", err)
+	}
+	return nil
 }
 
 func (s *browseService) GetMediaDetail(ctx context.Context, mediaID, userID int64) (*MediaDetail, error) {

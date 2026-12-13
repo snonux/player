@@ -35,6 +35,8 @@ type User struct {
 }
 
 // Set represents a top-level media collection (a directory under a music library root).
+// Hidden is a per-user library preference: the set stays accessible, and the
+// sets overview and Sets list omit it until the same user shows it again.
 type Set struct {
 	ID                 int64           `json:"id"`
 	LibraryID          int64           `json:"library_id"`
@@ -42,6 +44,7 @@ type Set struct {
 	RootPath           string          `json:"root_path"`
 	CoverThumbnailPath string          `json:"cover_thumbnail_path"`
 	Permissions        []SetPermission `json:"permissions"`
+	Hidden             bool            `json:"hidden"`
 	CreatedAt          time.Time       `json:"created_at"`
 }
 

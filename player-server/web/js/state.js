@@ -2,6 +2,8 @@ export const state = {
   user: null,
   music: null,
   sets: [],
+  // True while the main grid lists sets this user has hidden.
+  showHiddenSets: false,
   selectedSetId: null,
   selectedSetIds: [], // multi-selection
   virtualSet: '',

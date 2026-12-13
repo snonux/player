@@ -72,7 +72,8 @@ class DrawerDestination extends StatelessWidget {
       required this.icon,
       required this.label,
       required this.route,
-      this.onTap});
+      this.onTap,
+      this.selected});
   final IconData icon;
   final String label;
   final String route;
@@ -80,10 +81,14 @@ class DrawerDestination extends StatelessWidget {
   /// Replaces the default push, e.g. for a library switch.
   final VoidCallback? onTap;
 
+  /// When set, highlights the row without comparing [route] to the page.
+  /// Used for in-screen views such as Hidden sets, which are not routes.
+  final bool? selected;
+
   @override
   Widget build(BuildContext context) {
     final router = GoRouter.maybeOf(context);
-    final current = router?.state.uri.path == route;
+    final current = selected ?? router?.state.uri.path == route;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: ListTile(

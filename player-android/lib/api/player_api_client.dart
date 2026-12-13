@@ -303,6 +303,13 @@ class PlayerApiClient implements ProgressSyncClient {
 
   Future<List<MediaSet>> listSets() => throw UnimplementedError();
 
+  /// Stores this account's choice to hide or show [setId] in the library.
+  ///
+  /// POST /api/v1/sets/{id}/hidden with `{"hidden": true|false}`.
+  /// Returns the stored flag. The set stays in [listSets] either way.
+  Future<bool> setSetHidden(int setId, bool hidden) =>
+      throw UnimplementedError();
+
   Future<Map<String, dynamic>> browseSet(int setId, {String? parent}) =>
       throw UnimplementedError();
 

@@ -150,7 +150,8 @@ Global shortcuts are registered in `web/js/keyboard.js`. They are **disabled** w
 | `Space` / `p` | Play / pause / switch to selected item |
 | `f` | Toggle fullscreen on the player wrapper |
 | `Esc` | Close dialog, exit fullscreen, then minimize audio/video or close image view to return to thumbnails |
-| `Backspace` | Exit fullscreen or media view; otherwise go up one folder (or back to sets) |
+| `Backspace` | Exit fullscreen or media view; otherwise go up one folder (or back to sets). From Hidden sets, return to the overview |
+| `H` | Hide or show the selected set. Hidden sets leave the overview and the Sets list; Hidden sets in Browse brings them back |
 | `r` | Enable shuffle, or reshuffle if shuffle is already active |
 | `s` | Generate a share link for the selected media |
 | `/` | Focus the quick search bar (debounced) |

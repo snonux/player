@@ -85,6 +85,9 @@ class _SetsListScreenState extends ConsumerState<SetsListScreen> {
   // Nullable: null means "not yet loaded" (loading indicator is shown).
   List<MediaSet>? _sets;
 
+  // The library grid lists visible sets. Hidden sets open in this same grid.
+  bool _showingHidden = false;
+
   // Non-null when the last load attempt failed.
   String? _error;
 
@@ -150,6 +153,32 @@ class _SetsListScreenState extends ConsumerState<SetsListScreen> {
     }
   }
 
+  int get _hiddenCount => _sets?.where((set) => set.hidden).length ?? 0;
+
+  /// Writes the account preference and updates the card in place.
+  ///
+  /// Showing the last hidden set returns to the library, where that set
+  /// belongs again. The open set itself is unchanged; this only filters lists.
+  Future<void> _toggleHidden(MediaSet set) async {
+    try {
+      final hidden =
+          await ref.read(apiClientProvider).setSetHidden(set.id, !set.hidden);
+      if (!mounted) return;
+      setState(() {
+        _sets = [
+          for (final item in _sets ?? <MediaSet>[])
+            if (item.id == set.id) item.withHidden(hidden) else item,
+        ];
+        if (_showingHidden && _hiddenCount == 0) _showingHidden = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(setsErrorMessage(e))),
+      );
+    }
+  }
+
   /// Reads the bearer token and current session cookie for cover requests.
   ///
   /// CachedNetworkImage bypasses Dio (it uses its own http.Client), so the
@@ -182,80 +211,103 @@ class _SetsListScreenState extends ConsumerState<SetsListScreen> {
     final hiddenMusicSections =
         ref.watch(navigationPreferencesProvider).valueOrNull?.hidden ??
             const <MusicCollection>{};
-    return Scaffold(
-      bottomNavigationBar: const MusicMiniPlayer(),
-      appBar: _buildAppBar(context),
-      drawer: LibraryNavigationDrawer(
-        extras: const [
-          DrawerDestination(
-              icon: Icons.radio, label: 'Web radio', route: AppRoutes.radio),
-          DrawerDestination(
-              icon: Icons.history,
-              label: 'Continue Watching',
-              route: AppRoutes.continueWatching),
-        ],
-        children: [
-          DrawerSectionLabel(context.tr('Music')),
-          for (final section in MusicCollection.values.skip(1))
-            if (!hiddenMusicSections.contains(section))
+    return PopScope(
+      canPop: !_showingHidden,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _showingHidden) {
+          setState(() => _showingHidden = false);
+        }
+      },
+      child: Scaffold(
+        bottomNavigationBar: const MusicMiniPlayer(),
+        appBar: _buildAppBar(context),
+        drawer: LibraryNavigationDrawer(
+          extras: [
+            const DrawerDestination(
+                icon: Icons.radio, label: 'Web radio', route: AppRoutes.radio),
+            const DrawerDestination(
+                icon: Icons.history,
+                label: 'Continue Watching',
+                route: AppRoutes.continueWatching),
+            if (_hiddenCount > 0)
               DrawerDestination(
-                  icon: switch (section) {
-                    MusicCollection.albums => Icons.album_outlined,
-                    MusicCollection.artists => Icons.people_outline,
-                    _ => Icons.library_music,
-                  },
-                  label: context.tr(section.label),
-                  route: section.route),
-          // Hidden shortcuts stay reachable in one place.
-          if (hiddenMusicSections.isNotEmpty)
+                key: const Key('hidden_sets_drawer'),
+                icon: Icons.visibility_off_outlined,
+                label: 'Hidden sets',
+                route: AppRoutes.home,
+                selected: _showingHidden,
+                onTap: () => setState(() => _showingHidden = true),
+              ),
+          ],
+          children: [
+            DrawerSectionLabel(context.tr('Music')),
+            for (final section in MusicCollection.values.skip(1))
+              if (!hiddenMusicSections.contains(section))
+                DrawerDestination(
+                    icon: switch (section) {
+                      MusicCollection.albums => Icons.album_outlined,
+                      MusicCollection.artists => Icons.people_outline,
+                      _ => Icons.library_music,
+                    },
+                    label: context.tr(section.label),
+                    route: section.route),
+            // Hidden shortcuts stay reachable in one place.
+            if (hiddenMusicSections.isNotEmpty)
+              const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 28),
+                  child: AllMusicViews(closeDrawer: true)),
             const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 28),
-                child: AllMusicViews(closeDrawer: true)),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 28, vertical: 8),
-            child: Divider(height: 1),
-          ),
-          DrawerDestination(
-              key: const Key('server_switch_to_local'),
-              icon: Icons.phone_android,
-              label: 'On this device',
-              route: AppRoutes.localLibrary,
-              onTap: () => switchToLocalLibrary(ref, context)),
-          const DrawerDestination(
-              icon: Icons.share_outlined,
-              label: 'My Shares',
-              route: AppRoutes.shares),
-          DrawerDestination(
-              key: const Key('home_settings_button'),
-              icon: Icons.settings_outlined,
-              label: context.tr('Settings'),
-              route: AppRoutes.settings),
-          const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12),
-              child: GlobalSyncMenuTile()),
-          DrawerSectionLabel(context.tr('View')),
-          const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12),
-              child: PreviewSizeMenuItems()),
-        ],
-      ),
-      body: Column(children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 320),
-          child: SingleChildScrollView(
-            child: MusicPresencePanel(
-                key: ObjectKey(ref.watch(apiClientProvider))),
-          ),
+              padding: EdgeInsets.symmetric(horizontal: 28, vertical: 8),
+              child: Divider(height: 1),
+            ),
+            DrawerDestination(
+                key: const Key('server_switch_to_local'),
+                icon: Icons.phone_android,
+                label: 'On this device',
+                route: AppRoutes.localLibrary,
+                onTap: () => switchToLocalLibrary(ref, context)),
+            const DrawerDestination(
+                icon: Icons.share_outlined,
+                label: 'My Shares',
+                route: AppRoutes.shares),
+            DrawerDestination(
+                key: const Key('home_settings_button'),
+                icon: Icons.settings_outlined,
+                label: context.tr('Settings'),
+                route: AppRoutes.settings),
+            const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: GlobalSyncMenuTile()),
+            DrawerSectionLabel(context.tr('View')),
+            const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: PreviewSizeMenuItems()),
+          ],
         ),
-        Expanded(child: _buildBody(context)),
-      ]),
+        body: Column(children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 320),
+            child: SingleChildScrollView(
+              child: MusicPresencePanel(
+                  key: ObjectKey(ref.watch(apiClientProvider))),
+            ),
+          ),
+          Expanded(child: _buildBody(context)),
+        ]),
+      ),
     );
   }
 
   /// Builds the app bar with the server switch and Settings actions.
+  ///
+  /// Hidden sets replace the drawer button with Back so the library is one
+  /// step away. The drawer entry is how that view is opened.
   AppBar _buildAppBar(BuildContext context) {
     return AppBar(
-      title: Text(context.tr('Library')),
+      title: Text(_showingHidden ? 'Hidden sets' : context.tr('Library')),
+      leading: _showingHidden
+          ? BackButton(onPressed: () => setState(() => _showingHidden = false))
+          : null,
       actions: const [MusicQueueButton(), ServerSwitchButton()],
     );
   }
@@ -287,14 +339,44 @@ class _SetsListScreenState extends ConsumerState<SetsListScreen> {
     // triggers [_load] on both the grid and the empty-state view.
     return RefreshIndicator(
       onRefresh: _load,
-      child: _sets == null || _sets!.isEmpty
-          ? const EmptyStateView(
-              icon: Icons.video_library_outlined,
-              title: 'No sets found',
-              titleKey: Key('sets_empty'),
-              message: 'Pull down to refresh.')
-          : _SetsGrid(sets: _sets!, coverHeaders: _coverHeaders),
+      child: _libraryContent(),
     );
+  }
+
+  /// Visible sets on the library, or hidden sets when that view is open.
+  Widget _libraryContent() {
+    final sets = _sets;
+    if (sets == null || sets.isEmpty) {
+      return const EmptyStateView(
+          icon: Icons.video_library_outlined,
+          title: 'No sets found',
+          titleKey: Key('sets_empty'),
+          message: 'Pull down to refresh.');
+    }
+    final displayed =
+        sets.where((set) => set.hidden == _showingHidden).toList();
+    if (displayed.isEmpty) return _emptyFilteredSets();
+    return _SetsGrid(
+      sets: displayed,
+      coverHeaders: _coverHeaders,
+      onToggleHidden: _toggleHidden,
+    );
+  }
+
+  Widget _emptyFilteredSets() {
+    if (_showingHidden) {
+      return const EmptyStateView(
+          icon: Icons.visibility_off_outlined,
+          title: 'No hidden sets',
+          titleKey: Key('hidden_sets_empty'),
+          message:
+              'Sets you hide leave the library until you show them again.');
+    }
+    return const EmptyStateView(
+        icon: Icons.visibility_off_outlined,
+        title: 'All sets are hidden',
+        titleKey: Key('sets_all_hidden'),
+        message: 'Open Hidden sets in the menu to show one again.');
   }
 }
 
@@ -311,10 +393,15 @@ class _SetsListScreenState extends ConsumerState<SetsListScreen> {
 /// is attached to the underlying `/api/v1/sets/{id}/cover` request.  Passing
 /// the headers through the tree avoids reading [ref] inside every card.
 class _SetsGrid extends ConsumerWidget {
-  const _SetsGrid({required this.sets, required this.coverHeaders});
+  const _SetsGrid({
+    required this.sets,
+    required this.coverHeaders,
+    required this.onToggleHidden,
+  });
 
   final List<MediaSet> sets;
   final _CoverHeaders coverHeaders;
+  final Future<void> Function(MediaSet set) onToggleHidden;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -346,6 +433,7 @@ class _SetsGrid extends ConsumerWidget {
                       mediaSet: mediaSet,
                       coverUrl: coverUrlFor(mediaSet.id),
                       coverHeaders: coverHeaders,
+                      onToggleHidden: () => onToggleHidden(mediaSet),
                     );
                   },
                 )));
@@ -362,9 +450,11 @@ class _SetCard extends StatelessWidget {
     required this.mediaSet,
     required this.coverUrl,
     required this.coverHeaders,
+    required this.onToggleHidden,
   });
 
   final MediaSet mediaSet;
+  final VoidCallback onToggleHidden;
 
   /// Absolute URL of the cover endpoint for this set
   /// (`<base>/api/v1/sets/{id}/cover`).
@@ -396,8 +486,9 @@ class _SetCard extends StatelessWidget {
                 coverHeaders: coverHeaders,
               ),
             ),
-            // Name row.
-            _NameRow(mediaSet: mediaSet),
+            // Name row. The menu is outside the open tap so Hide / Show
+            // does not also open the set.
+            _NameRow(mediaSet: mediaSet, onToggleHidden: onToggleHidden),
           ],
         ),
       ),
@@ -497,21 +588,42 @@ class _CoverImage extends ConsumerWidget {
 ///
 /// Shows the set name in a single line (ellipsis on overflow).
 class _NameRow extends StatelessWidget {
-  const _NameRow({required this.mediaSet});
+  const _NameRow({required this.mediaSet, required this.onToggleHidden});
 
   final MediaSet mediaSet;
+  final VoidCallback onToggleHidden;
 
   @override
   Widget build(BuildContext context) {
+    final show = mediaSet.hidden;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      child: Text(
-        mediaSet.name,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
+      padding: const EdgeInsets.only(left: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              mediaSet.name,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+          ),
+          PopupMenuButton<String>(
+            key: Key('set_menu_${mediaSet.id}'),
+            tooltip: 'Set actions',
+            padding: const EdgeInsets.all(12),
+            iconSize: 24,
+            onSelected: (_) => onToggleHidden(),
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'toggle',
+                child: Text(show ? 'Show in library' : 'Hide set'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

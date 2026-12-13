@@ -105,6 +105,7 @@ export const API = {
   albums: (params = {}) => api(`/api/music/albums?${new URLSearchParams(params)}`),
   album: key => api(`/api/music/albums/${encodeURIComponent(key)}`),
   sets: () => api('/api/sets'),
+  setHidden: (id, hidden) => api(`/api/sets/${id}/hidden`, { method: 'POST', body: { hidden } }),
   media: (qs) => {
     const params = new URLSearchParams();
     Object.entries(qs).forEach(([k, v]) => {

@@ -1929,6 +1929,69 @@ func TestServer_ListSets(t *testing.T) {
 	}
 }
 
+func TestServer_SetHidden(t *testing.T) {
+	var gotUser, gotSet int64
+	var gotHidden bool
+	ms := &service.MockMediaService{
+		SetSetHiddenFunc: func(_ context.Context, userID, setID int64, hidden bool) error {
+			gotUser, gotSet, gotHidden = userID, setID, hidden
+			if setID == 9 {
+				return service.ErrNotFound
+			}
+			if setID == 8 {
+				return service.ErrForbidden
+			}
+			return nil
+		},
+	}
+	store := buildSessionStore(1)
+	sm := auth.NewSessionManager(store, &clock.MockClock{T: time.Now()}, time.Hour)
+	srv := newTestServer(t, buildCountStore(1), nil, sm, &internal.Config{SessionTimeoutHours: 24}, ms, ms, ms, ms, ms, ms, nil, nil, nil, nil)
+
+	for _, path := range []string{"/api/sets/4/hidden", "/api/v1/sets/4/hidden"} {
+		t.Run(path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"hidden":true}`))
+			req.AddCookie(addSessionCookie(t, store, sm, 1))
+			rr := httptest.NewRecorder()
+			srv.ServeHTTP(rr, req)
+			if rr.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
+			}
+			var body map[string]bool
+			if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if !body["hidden"] || gotUser != 1 || gotSet != 4 || !gotHidden {
+				t.Fatalf("body %v user %d set %d hidden %v", body, gotUser, gotSet, gotHidden)
+			}
+		})
+	}
+
+	missing := httptest.NewRequest(http.MethodPost, "/api/v1/sets/4/hidden", strings.NewReader(`{}`))
+	missing.AddCookie(addSessionCookie(t, store, sm, 1))
+	rr := httptest.NewRecorder()
+	srv.ServeHTTP(rr, missing)
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("missing hidden: %d", rr.Code)
+	}
+
+	for _, tc := range []struct {
+		path string
+		want int
+	}{
+		{"/api/v1/sets/9/hidden", http.StatusNotFound},
+		{"/api/v1/sets/8/hidden", http.StatusForbidden},
+	} {
+		req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(`{"hidden":false}`))
+		req.AddCookie(addSessionCookie(t, store, sm, 1))
+		rr := httptest.NewRecorder()
+		srv.ServeHTTP(rr, req)
+		if rr.Code != tc.want {
+			t.Fatalf("%s: status %d, want %d", tc.path, rr.Code, tc.want)
+		}
+	}
+}
+
 // ------------------------------------------------------------------
 // Helper types
 // ------------------------------------------------------------------
@@ -2084,6 +2147,12 @@ func (m *mockPingStore) UpdateSet(ctx context.Context, set *model.Set) error {
 }
 func (m *mockPingStore) DeleteSet(ctx context.Context, id int64) error {
 	return m.store.DeleteSet(ctx, id)
+}
+func (m *mockPingStore) ListHiddenSetIDs(ctx context.Context, userID int64) ([]int64, error) {
+	return m.store.ListHiddenSetIDs(ctx, userID)
+}
+func (m *mockPingStore) SetSetHidden(ctx context.Context, userID, setID int64, hidden bool) error {
+	return m.store.SetSetHidden(ctx, userID, setID, hidden)
 }
 func (m *mockPingStore) GrantPermission(ctx context.Context, perm *model.SetPermission) error {
 	return m.store.GrantPermission(ctx, perm)

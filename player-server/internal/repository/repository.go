@@ -24,6 +24,7 @@ type Store interface {
 	APITokenRepo
 	SetRepo
 	SetPermissionRepo
+	HiddenSetRepo
 	MediaRepo
 	TagRepo
 	FavoriteRepo
@@ -53,6 +54,7 @@ type CoreStore interface {
 type MediaServiceStore interface {
 	BookmarkRepo
 	CoreStore
+	HiddenSetRepo
 	TagRepo
 	FavoriteRepo
 	PlaybackProgressRepo
@@ -112,6 +114,7 @@ type ScannerStore interface {
 // BrowseServiceStore is the subset of Store required by service.BrowseService.
 type BrowseServiceStore interface {
 	CoreStore
+	HiddenSetRepo
 	TagRepo
 	FavoriteRepo
 	PlaybackProgressRepo
@@ -207,6 +210,16 @@ type SetRepo interface {
 	UpdateSet(ctx context.Context, set *model.Set) error
 	// DeleteSet removes a media set by database ID.
 	DeleteSet(ctx context.Context, id int64) error
+}
+
+// HiddenSetRepo stores which sets a user has chosen to leave out of the
+// sets overview and the Sets list. It does not change who can open a set.
+type HiddenSetRepo interface {
+	// ListHiddenSetIDs returns the set ids this user has hidden.
+	ListHiddenSetIDs(ctx context.Context, userID int64) ([]int64, error)
+	// SetSetHidden records or clears one user's hidden choice for a set.
+	// Repeating the same choice leaves the row as it is.
+	SetSetHidden(ctx context.Context, userID, setID int64, hidden bool) error
 }
 
 // SetPermissionRepo manages set access grants.

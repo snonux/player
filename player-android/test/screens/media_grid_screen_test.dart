@@ -72,6 +72,20 @@ class _FakeApiClient extends PlayerApiClient {
   /// Records every call to [listMedia] — useful for refresh tests.
   int listMediaCallCount = 0;
   final requests = <Map<String, Object?>>[];
+
+  /// Set ids this account has hidden. The open-set menu reads them.
+  final Set<int> hiddenSetIds = {};
+
+  @override
+  Future<bool> setSetHidden(int setId, bool hidden) async {
+    if (hidden) {
+      hiddenSetIds.add(setId);
+    } else {
+      hiddenSetIds.remove(setId);
+    }
+    return hidden;
+  }
+
   @override
   Future<List<MediaSet>> listSets() async => [
         for (final id in [10, 20])
@@ -80,6 +94,7 @@ class _FakeApiClient extends PlayerApiClient {
             name: id == 10 ? 'Movies' : 'Other',
             rootPath: '',
             coverThumbnailPath: '',
+            hidden: hiddenSetIds.contains(id),
           ),
       ];
   @override
@@ -1262,6 +1277,27 @@ void main() {
     expect(client.requests.last['setId'], 10);
     expect(client.requests.last['setIds'], isNull);
     expect(client.requests.last['tags'], isEmpty);
+  });
+
+  testWidgets('the open set menu shows a hidden set back in the library',
+      (tester) async {
+    final client = _FakeApiClient()..mediaResult = [_kVideo];
+    client.hiddenSetIds.add(10);
+
+    await _pumpScreen(tester, client);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Show in library'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('media_grid_hide_set')));
+    await tester.pumpAndSettle();
+
+    expect(client.hiddenSetIds, isNot(contains(10)));
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hide set'), findsOneWidget);
   });
 }
 

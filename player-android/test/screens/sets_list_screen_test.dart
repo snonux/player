@@ -98,6 +98,15 @@ class _FakeApiClient extends PlayerApiClient {
     return setsResult!;
   }
 
+  /// Records [setSetHidden] calls as `(setId, hidden)`.
+  final List<(int, bool)> hiddenCalls = [];
+
+  @override
+  Future<bool> setSetHidden(int setId, bool hidden) async {
+    hiddenCalls.add((setId, hidden));
+    return hidden;
+  }
+
   @override
   String setFolderCoverUrl(int setId, {String? folder}) {
     final builder = coverUrlBuilder;
@@ -160,6 +169,15 @@ const _kMusic = MediaSet(
   name: 'Music',
   rootPath: 'music',
   coverThumbnailPath: '',
+);
+
+/// A set this account has hidden. It stays in [listSets] and leaves the grid.
+const _kArchive = MediaSet(
+  id: 3,
+  name: 'Archive',
+  rootPath: 'archive',
+  coverThumbnailPath: '',
+  hidden: true,
 );
 
 // ---------------------------------------------------------------------------
@@ -673,6 +691,8 @@ void main() {
     });
   });
 
+  hiddenSetChecks();
+
   // --------------------------------------------------------------------------
   // setsErrorMessage helper
   // --------------------------------------------------------------------------
@@ -712,6 +732,45 @@ void main() {
 
     test('returns generic message for unknown error type', () {
       expect(setsErrorMessage(Exception('boom')), contains('Unexpected error'));
+    });
+  });
+}
+
+/// Library hide and unhide. The emulator runner calls this on its own so a
+/// device pass does not also execute unrelated library widget tests.
+void hiddenSetChecks() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+  group('hidden sets', () {
+    testWidgets(
+        'a hidden set is absent from the library and present on Hidden sets',
+        (tester) async {
+      final fakeClient = _FakeApiClient()..setsResult = [_kMovies, _kArchive];
+
+      await _pumpSetsListScreen(tester, fakeClient);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('set_card_1')), findsOneWidget);
+      expect(find.byKey(const Key('set_card_3')), findsNothing);
+      expect(find.text('Archive'), findsNothing);
+
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('hidden_sets_drawer')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hidden sets'), findsOneWidget);
+      expect(find.byKey(const Key('set_card_3')), findsOneWidget);
+      expect(find.byKey(const Key('set_card_1')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('set_menu_3')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show in library'));
+      await tester.pumpAndSettle();
+
+      expect(fakeClient.hiddenCalls, [(3, false)]);
+      expect(find.byKey(const Key('set_card_1')), findsOneWidget);
+      expect(find.byKey(const Key('set_card_3')), findsOneWidget);
+      expect(find.text('Library'), findsOneWidget);
     });
   });
 }

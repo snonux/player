@@ -46,6 +46,7 @@ var timeColumns = map[string][]string{
 	"api_tokens":               {"last_used_at", "expires_at", "created_at"},
 	"sets":                     {"created_at"},
 	"set_permissions":          {"created_at"},
+	"hidden_sets":              {"created_at"},
 	"media":                    {"deleted_at", "created_at"},
 	"music_identity_conflicts": {"created_at", "resolved_at"},
 	"favorites":                {"created_at"},

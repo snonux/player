@@ -37,6 +37,32 @@ func (s *Server) handleListSets(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, jsonArray(sets))
 }
 
+func (s *Server) handleSetHidden(w http.ResponseWriter, r *http.Request) {
+	if !requireService(w, s.media.Browse) {
+		return
+	}
+	setID, err := pathID(r, "id")
+	if err != nil || setID == 0 {
+		badRequest(w, "invalid set id")
+		return
+	}
+	var req struct {
+		Hidden *bool `json:"hidden"`
+	}
+	if err := readJSON(w, r, &req); err != nil || req.Hidden == nil {
+		if bodyTooLarge(w, err) {
+			return
+		}
+		badRequest(w, "hidden required")
+		return
+	}
+	if err := s.media.Browse.SetSetHidden(r.Context(), userIDFromContext(r), setID, *req.Hidden); err != nil {
+		handleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"hidden": *req.Hidden})
+}
+
 func (s *Server) handleGetSetCover(w http.ResponseWriter, r *http.Request) {
 	if !requireService(w, s.media.Browse) {
 		return

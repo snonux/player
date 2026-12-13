@@ -628,16 +628,47 @@ List all sets visible to the authenticated user.
     "permissions": [
       { "set_id": 1, "user_id": 3, "role": "viewer", "created_at": "2026-01-01T00:00:00Z" }
     ],
+    "hidden": false,
     "created_at": "2026-01-01T00:00:00Z"
   }
 ]
 ```
+
+`hidden` is this user's choice to leave the set out of the sets overview and
+the Sets list. The set is still returned, and music, search, playback, and
+other clients are unchanged.
 
 **Status codes:** `200`, `401`, `500`
 
 ```bash
 curl -s https://player.example.com/api/v1/sets \
   -H "Authorization: Bearer pt_xxxxxxxxxxxxxxxxxxxx"
+```
+
+### `POST /api/sets/{id}/hidden` · `POST /api/v1/sets/{id}/hidden`
+
+Record or clear the current user's hidden choice for a set they can already
+browse. Sending the same value again leaves the choice as it is.
+
+**Request:**
+
+```json
+{ "hidden": true }
+```
+
+**Response `200`:**
+
+```json
+{ "hidden": true }
+```
+
+**Status codes:** `200`, `400` (`hidden` missing), `401`, `403` (no access), `404` (no such set), `500`
+
+```bash
+curl -s -X POST https://player.example.com/api/v1/sets/1/hidden \
+  -H "Authorization: Bearer pt_xxxxxxxxxxxxxxxxxxxx" \
+  -H "Content-Type: application/json" \
+  -d '{"hidden":true}'
 ```
 
 ---

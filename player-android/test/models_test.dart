@@ -168,6 +168,7 @@ void main() {
       expect(ms.name, 'My Videos');
       expect(ms.rootPath, '/media/videos');
       expect(ms.coverThumbnailPath, '/thumbs/cover.jpg');
+      expect(ms.hidden, isFalse);
       expect(ms.createdAt?.toIso8601String(), json['created_at']);
 
       final out = ms.toJson();
@@ -176,6 +177,15 @@ void main() {
       expect(out['root_path'], json['root_path']);
       expect(out['cover_thumbnail_path'], json['cover_thumbnail_path']);
       expect(out['created_at'], json['created_at']);
+      expect(out['hidden'], isFalse);
+    });
+
+    test('fromJson keeps a hidden set in the list and records the flag', () {
+      final ms = MediaSet.fromJson({...json, 'hidden': true});
+
+      expect(ms.hidden, isTrue);
+      expect(ms.withHidden(false).hidden, isFalse);
+      expect(ms.toJson()['hidden'], isTrue);
     });
 
     test('fromJson applies defaults for all missing fields', () {
@@ -186,6 +196,7 @@ void main() {
       expect(ms.rootPath, '');
       expect(ms.coverThumbnailPath, '');
       expect(ms.createdAt, isNull);
+      expect(ms.hidden, isFalse);
     });
   });
 

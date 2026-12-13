@@ -36,6 +36,7 @@ type MockMediaService struct {
 	AudioFormatFunc         func(context.Context, int64, int64) (*AudioFormat, error)
 	SharedAudioFormatFunc   func(context.Context, string, ...string) (*AudioFormat, error)
 	ListSetsFunc            func(ctx context.Context, userID int64) ([]model.Set, error)
+	SetSetHiddenFunc        func(ctx context.Context, userID, setID int64, hidden bool) error
 	GetMediaDetailFunc      func(ctx context.Context, mediaID, userID int64) (*MediaDetail, error)
 	ListMediaFunc           func(ctx context.Context, userID int64, filter MediaQueryFilter) ([]model.Media, error)
 	StreamMediaFunc         func(ctx context.Context, mediaID, userID int64) (*FileResult, error)
@@ -71,6 +72,14 @@ func (m *MockMediaService) ListSets(ctx context.Context, userID int64) ([]model.
 		return m.ListSetsFunc(ctx, userID)
 	}
 	return nil, nil
+}
+
+// SetSetHidden calls SetSetHiddenFunc or returns nil.
+func (m *MockMediaService) SetSetHidden(ctx context.Context, userID, setID int64, hidden bool) error {
+	if m.SetSetHiddenFunc != nil {
+		return m.SetSetHiddenFunc(ctx, userID, setID, hidden)
+	}
+	return nil
 }
 
 // GetMediaDetail calls GetMediaDetailFunc or returns nil.

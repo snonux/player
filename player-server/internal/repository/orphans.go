@@ -38,6 +38,13 @@ var userOwned = []ownedRows{
 	{"media_bookmarks", "user_id"},
 	{"shares", "created_by"},
 	{"radio_bookmarks", "user_id"},
+	{"hidden_sets", "user_id"},
+}
+
+// setOwned are the rows that belong to a set and have no meaning once that
+// set is gone. hidden_sets is also listed under userOwned.
+var setOwned = []ownedRows{
+	{"hidden_sets", "set_id"},
 }
 
 // mediaOwned are the rows that belong to a media item.
@@ -84,6 +91,10 @@ func removeOrphanRows(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
+	ofSets, err := deleteOrphans(tx, setOwned, "sets")
+	if err != nil {
+		return err
+	}
 	_, err = tx.Exec(`DELETE FROM playlist_entries WHERE playlist_id NOT IN (SELECT id FROM playlists)`)
 	if err != nil {
 		return fmt.Errorf("playlist entry orphans: %w", err)
@@ -96,9 +107,10 @@ func removeOrphanRows(db *sql.DB) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit: %w", err)
 	}
-	if total := removed + ofMedia + ofSessions; total > 0 {
+	if total := removed + ofMedia + ofSets + ofSessions; total > 0 {
 		slog.Warn("repository removed orphaned rows",
-			"of_deleted_users", removed, "of_deleted_media", ofMedia, "of_ended_sessions", ofSessions)
+			"of_deleted_users", removed, "of_deleted_media", ofMedia,
+			"of_deleted_sets", ofSets, "of_ended_sessions", ofSessions)
 	}
 	return nil
 }

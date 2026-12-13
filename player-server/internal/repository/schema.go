@@ -61,6 +61,15 @@ CREATE TABLE IF NOT EXISTS set_permissions (
     PRIMARY KEY (set_id, user_id)
 );
 
+-- hidden_sets is a personal preference, not access control. A row means this
+-- user asked to leave the set out of the sets overview and the Sets list.
+CREATE TABLE IF NOT EXISTS hidden_sets (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    set_id INTEGER NOT NULL REFERENCES sets(id) ON DELETE CASCADE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, set_id)
+);
+
 CREATE TABLE IF NOT EXISTS media (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     set_id INTEGER NOT NULL REFERENCES sets(id) ON DELETE CASCADE,

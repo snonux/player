@@ -404,6 +404,7 @@ func (s *Server) routesSets() {
 	s.handleBoth(http.MethodGet, "/api/sets/{id}/cover", s.requireSession(s.handleGetSetCover))
 	s.handleBoth(http.MethodPost, "/api/sets/{id}/cover", s.requireSession(s.handlePostSetCover))
 	s.handleBoth(http.MethodPost, "/api/sets/{id}/upload", s.requireSession(s.handleUpload))
+	s.handleBoth(http.MethodPost, "/api/sets/{id}/hidden", s.requireSession(s.handleSetHidden))
 }
 
 // routesMedia wires the media-related API routes.

@@ -583,6 +583,7 @@ func TestIntegration_Unauthenticated(t *testing.T) {
 		{http.MethodGet, "/api/v1/sets/1/cover"},
 		{http.MethodPost, "/api/v1/sets/1/cover"},
 		{http.MethodPost, "/api/v1/sets/1/upload"},
+		{http.MethodPost, "/api/v1/sets/1/hidden"},
 		// Media
 		{http.MethodGet, "/api/v1/media"},
 		{http.MethodGet, "/api/v1/media/1"},

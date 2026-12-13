@@ -10,6 +10,7 @@ import { fmtSize } from '../dom.js';
 import { escapeHtml, fmtDur, toast } from '../utils.js';
 import { pictureRatio } from './picture-layout.js';
 import { dismissSidebarAfterNav } from './help.js';
+import { setsOnDisplay, toggleSetHidden, updateSetRowsUI } from './sets.js';
 import { favoriteLabel } from './media-actions.js';
 
 let callbacks = {};
@@ -102,9 +103,10 @@ export async function loadMedia(options = {}) {
     } else if (!singleSetId && !setIds && !callbacks.isShuffle?.() && !hasActiveFilters()) {
       breadcrumb?.classList.add('hidden');
       setMedia([]);
-      syncMediaPage('sets', options.page);
-      const page = renderSetGrid(state.sets || []);
-      resultCount.textContent = resultText(state.sets.length, page);
+      syncMediaPage(state.showHiddenSets ? 'hidden-sets' : 'sets', options.page);
+      const displayed = setsOnDisplay();
+      const page = renderSetGrid(displayed);
+      resultCount.textContent = resultText(displayed.length, page);
     } else if (singleSetId && !setIds && !callbacks.isShuffle?.() && !hasActiveFilters()) {
       syncMediaPage(`browse:${singleSetId}:${state.folderPath || ''}`, options.page);
       const data = await API.browse(singleSetId, state.folderPath, state.filters.sort || readSetSort(singleSetId));
@@ -218,6 +220,13 @@ export function navigateBack() {
       state.mediaPage = 0;
       callbacks.onSetCleared?.();
       loadMedia();
+      return;
+    }
+    if (state.showHiddenSets) {
+      state.showHiddenSets = false;
+      state.mediaPage = 0;
+      updateSetRowsUI();
+      loadMedia();
     }
     return;
   }
@@ -236,7 +245,7 @@ function renderSetGrid(sets) {
   if (!sets.length) {
     const page = paginateItems([], state.mediaPage);
     state.mediaPage = page.page;
-    grid.innerHTML = '<p class="text-muted text-sm grid-full">No sets.</p>';
+    grid.innerHTML = `<p class="text-muted text-sm grid-full">${escapeHtml(emptySetMessage())}</p>`;
     clearSelection();
     return page;
   }
@@ -250,6 +259,14 @@ function renderSetGrid(sets) {
   bindSetCards(grid);
   bindPager(grid);
   return page;
+}
+
+function emptySetMessage() {
+  if (state.showHiddenSets) return 'No hidden sets.';
+  if (state.sets.some((set) => set.hidden)) {
+    return 'All sets are hidden. Open Hidden sets in Browse to show one again.';
+  }
+  return 'No sets.';
 }
 
 function renderSetCard(set, index) {
@@ -268,6 +285,7 @@ function renderSetCard(set, index) {
       <div class="card-actions">
         <button type="button" class="icon-btn btn-sm card-more" data-action="more" title="More" aria-label="More set actions" aria-haspopup="menu">☰</button>
         <button class="icon-btn btn-sm card-action-extra" type="button" data-action="regen-set-cover" aria-label="Regenerate cover for ${escapeHtml(set.name)}" title="Regenerate cover">🔄</button>
+        <button class="icon-btn btn-sm card-action-extra" type="button" data-action="toggle-hidden" aria-label="${set.hidden ? 'Show set' : 'Hide set'}" title="${set.hidden ? 'Show set' : 'Hide set'}"></button>
       </div>
     </div>
   `;
@@ -289,6 +307,11 @@ function bindSetCards(grid) {
     el.querySelector('[data-action="more"]')?.addEventListener('click', (e) => {
       e.stopPropagation();
       document.dispatchEvent(new CustomEvent('media:actions', { detail: el }));
+    });
+    el.querySelector('[data-action="toggle-hidden"]')?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = parseInt(el.dataset.setId, 10);
+      if (Number.isFinite(id)) await toggleSetHidden(id);
     });
     el.querySelector('[data-action="regen-set-cover"]')?.addEventListener('click', async (e) => {
       e.stopPropagation();

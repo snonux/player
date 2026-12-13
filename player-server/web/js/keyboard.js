@@ -322,6 +322,11 @@ export function initKeyboard(handlers) {
         e.preventDefault();
         handlers.favorite?.(e);
         break;
+      case 'H':
+        if (e.repeat) break;
+        e.preventDefault();
+        handlers.toggleSetHidden?.(e);
+        break;
       case 'A':
         e.preventDefault();
         handlers.admin?.(e);
