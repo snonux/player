@@ -360,7 +360,7 @@ function albumDetailMore(button, grid, data) {
  document.body.append(popover); popover.showPopover(); popover.querySelector('button')?.focus();
 }
 function cover(album) {
- return album.cover_media_id ? html`<img class="album-cover" src="/api/media/${album.cover_media_id}/thumbnail" alt="Artwork for ${esc(album.title)}">` : html`<div class="album-cover album-placeholder" role="img" aria-label="No album artwork">♫</div>`;
+ return album.cover_media_id ? html`<img class="album-cover" loading="lazy" decoding="async" src="/api/media/${album.cover_media_id}/thumbnail" alt="Artwork for ${esc(album.title)}">` : html`<div class="album-cover album-placeholder" role="img" aria-label="No album artwork">♫</div>`;
 }
 
 function creditLinks(credits, role, fallback) {
