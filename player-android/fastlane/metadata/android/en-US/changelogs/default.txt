@@ -1,1 +1,1 @@
-You can hide a set from the library and bring it back from Hidden sets. On the web, Shift+H hides or shows the selected set. A hidden set stays on your account, so search and playback can still find it.
+Faster music browsing: albums, artists, search and filters open much faster on large libraries, and covers use less memory while scrolling. The playing queue is saved less often to save battery. Fixes a rare thumbnail creation failure.
