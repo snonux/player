@@ -92,7 +92,7 @@ def augment(directory):
         write_private_json(fixture / 'manifest.json', manifest)
         write_private_json(fixture / 'state.json', state)
     finally:
-        admin.request('POST', '/api/v1/auth/logout', {})
+        admin.request('POST', '/api/v1/logout', {})
     print(json.dumps({'added':len(SPECS), 'preserved_media_ids':len(old_ids)}))
 
 

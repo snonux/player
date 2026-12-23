@@ -188,7 +188,7 @@ def setup_accounts(admin, user):
                   {'set_id': sets[USER_SET], 'user_id': created['id'], 'role': 'viewer'})
     names = {v: k for k, v in sets.items()}
     media = admin.request('GET', '/api/v1/media?limit=1000')
-    admin.request('POST', '/api/v1/auth/logout', {})
+    admin.request('POST', '/api/v1/logout', {})
     return sets, {f"{names[m['set_id']]}/{m['rel_path']}": m['id'] for m in media}
 
 

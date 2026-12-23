@@ -133,8 +133,8 @@ def augment(directory):
         write_private_json(fixture / 'state.json', state)
     finally:
         if viewer:
-            viewer.request('POST', '/api/v1/auth/logout', {})
-        admin.request('POST', '/api/v1/auth/logout', {})
+            viewer.request('POST', '/api/v1/logout', {})
+        admin.request('POST', '/api/v1/logout', {})
     print(json.dumps({'added': len(SPECS), 'preserved_media_ids': len(old_ids)}))
 
 

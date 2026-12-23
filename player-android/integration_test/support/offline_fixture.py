@@ -124,7 +124,7 @@ def main():
                 raise RuntimeError("Fixture media scan did not finish")
             time.sleep(0.2)
         (directory / "media.json").write_text(json.dumps(items, indent=2))
-        request("/api/v1/auth/logout", {})
+        request("/api/v1/logout", {})
         print(json.dumps({"fixture_directory": str(directory), "origin": origin,
                           "auth_file": str(auth_path), "pid": process.pid}), flush=True)
         print("Fixture ready. Run online phase, then Ctrl-C here before offline phase.", flush=True)

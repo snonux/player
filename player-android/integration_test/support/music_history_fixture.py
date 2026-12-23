@@ -55,7 +55,7 @@ def augment(directory, evidence):
                 raise ValueError(f'M37 track {number} was not indexed once')
             ids[str(number)] = matches[0]['id']
     finally:
-        admin.request('POST', '/api/v1/auth/logout', {})
+        admin.request('POST', '/api/v1/logout', {})
     evidence_dir = Path(evidence)
     evidence_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_private_json(evidence_dir / 'seed.json', {'ids': ids, 'album': ALBUM})
