@@ -79,7 +79,7 @@ test('M16 repeated reordered queue reload exact short-song offset paused Resume 
   const saved=await stored(page);expect(saved.index).toBe(snapshot.index);expect(saved.position).toBeGreaterThan(snapshot.position);
   const other=track(f,'Music/Aurora Lane - Night Transit (2021)/03 - Harbour.flac');
   // A completed saved position must not turn a cold paused preview into Next.
-  expect((await page.request.post(`/api/v1/media/${other.id}/progress`,{data:{position_seconds:other.duration_s}})).ok()).toBe(true);
+  expect((await page.request.post(`/api/v1/progress`,{data:{media_id:other.id,position_seconds:other.duration_s}})).ok()).toBe(true);
   await page.goto('/?media='+other.id);
   await expect.poll(async()=> (await audioState(page)).src).toContain(`/media/${other.id}/`);
   expect((await audioState(page)).paused).toBe(true);

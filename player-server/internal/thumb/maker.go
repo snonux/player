@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -193,8 +194,11 @@ func (m *FSMaker) Make(ctx context.Context, srcPath string, duration float64) (s
 }
 
 // reserveAttempts is how often reserve tries before giving up on a
-// directory that keeps disappearing.
-const reserveAttempts = 5
+// directory that keeps disappearing. Two neighbours purged and recreated in
+// a tight loop can remove a shared parent folder several times in a row, so
+// a handful of attempts was not enough (the concurrent make-and-remove test
+// failed about one run in three); each retry is cheap.
+const reserveAttempts = 50
 
 // reserve creates the thumbnail directory if needed and an empty temporary
 // file in it for the generator to write to.
@@ -216,6 +220,7 @@ func (m *FSMaker) reserve(dir string) (string, error) {
 		step = "mkdir thumbnails"
 		if err = m.fs.MkdirAll(dir, 0o755); err != nil {
 			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrExist) {
+				runtime.Gosched() // let the remover finish before retrying
 				continue
 			}
 			break
@@ -228,6 +233,7 @@ func (m *FSMaker) reserve(dir string) (string, error) {
 		if !errors.Is(err, fs.ErrNotExist) {
 			break
 		}
+		runtime.Gosched()
 	}
 	return "", fmt.Errorf("%s %q: %w", step, dir, err)
 }

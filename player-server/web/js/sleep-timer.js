@@ -34,11 +34,20 @@ export function initSleepTimer({ player, expire, ownsSource = () => true }) {
   row.appendChild(select); row.appendChild(start); row.appendChild(status); row.appendChild(cancel); controls.appendChild(row);
   let media = null;
   const timer = createSleepTimer({ expire: () => { if (ownsSource()) expire(); }, changed: render });
+  // render runs four times a second for the countdown; it touches the DOM
+  // only when what it shows changed, so an idle timer causes no style or
+  // layout work and screen readers are not told the same text again.
+  let shown = '';
   function render() {
     const left = timer.remaining();
-    row.classList.toggle('hidden', !media || media.type === 'image');
+    const hidden = !media || media.type === 'image';
+    const text = left === null ? 'Sleep timer off' : `Sleep ${Math.floor(Math.ceil(left / 1000) / 60)}:${String(Math.ceil(left / 1000) % 60).padStart(2, '0')} remaining`;
+    const key = `${hidden}|${text}`;
+    if (key === shown) return;
+    shown = key;
+    row.classList.toggle('hidden', hidden);
     cancel.hidden = left === null;
-    status.textContent = left === null ? 'Sleep timer off' : `Sleep ${Math.floor(Math.ceil(left / 1000) / 60)}:${String(Math.ceil(left / 1000) % 60).padStart(2, '0')} remaining`;
+    status.textContent = text;
     start.textContent = left === null ? 'Start sleep timer' : 'Restart sleep timer';
   }
   start.addEventListener('click', () => timer.start(Number(select.value) * 60000));

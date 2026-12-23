@@ -102,10 +102,15 @@ function saveQueue() {
   if (!storageKey || restoreError) return;
   capturePosition();
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ version: 1,
+    const encoded = JSON.stringify({ version: 1,
       entries: entries.map(entry => ({ id: entry.id, mediaId: entry.media.id })), index,
       position: positionEntry === entries[index]?.id ? savedPosition : 0, label,
-      repeat, shuffle, shuffle_mode: shuffleMode, canonical, upNext: [...nextIDs] }));
+      repeat, shuffle, shuffle_mode: shuffleMode, canonical, upNext: [...nextIDs] });
+    // The queue is saved every second while it is active; a paused queue
+    // would otherwise rewrite the same, possibly large, value each time.
+    // Reading is cheap; comparing with what is stored (not a remembered
+    // copy) keeps another tab's write or a cleared storage from being missed.
+    if (localStorage.getItem(storageKey) !== encoded) localStorage.setItem(storageKey, encoded);
       if (!applyingServerQueue && !loading) {
       portableSync.capture(portableSnapshot());
       if (Date.now() - lastSyncAt > 15000) { lastSyncAt = Date.now(); void portableSync.sync(); }

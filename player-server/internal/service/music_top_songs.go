@@ -24,7 +24,7 @@ func MusicArtistTopSongs(albums []Album, key string) ArtistTopSongs {
 			if seen[song.ID] {
 				continue
 			}
-			for _, credit := range MusicCredits(song) {
+			for _, credit := range songCredits(album.SongCredits, song) {
 				if credit.Key == key {
 					songs = append(songs, song)
 					seen[song.ID] = true

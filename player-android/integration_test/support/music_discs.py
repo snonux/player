@@ -104,7 +104,7 @@ def augment(directory):
         state['media_ids'].update({path: ids[path] for path in expected})
         write_private_json(state_path, state)
     finally:
-        admin.request('POST', '/api/v1/auth/logout', {})
+        admin.request('POST', '/api/v1/logout', {})
     print(json.dumps({'added_tracks': len(tracks), 'added_images': len(IMAGES),
                       'preserved_media_ids': len(old_ids)}))
 

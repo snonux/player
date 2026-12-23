@@ -1,4 +1,4 @@
-const CACHE = 'kiss-v109';
+const CACHE = 'kiss-v110';
 const ASSETS = [
   '/',
   '/index.html',

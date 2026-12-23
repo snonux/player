@@ -13,13 +13,16 @@ import (
 
 func TestConnectionDSN(t *testing.T) {
 	const fk, busy = "_pragma=foreign_keys(1)", "_pragma=busy_timeout(5000)"
+	const file = "&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_txlock=immediate"
 	cases := map[string]string{
 		":memory:":                         ":memory:?_timezone=UTC&" + fk + "&" + busy,
-		"/data/media.db":                   "/data/media.db?_timezone=UTC&" + fk + "&" + busy,
-		"file:x.db?cache=shared":           "file:x.db?cache=shared&_timezone=UTC&" + fk + "&" + busy,
-		"x.db?_pragma=foreign_keys(0)":     "x.db?_pragma=foreign_keys(0)&_timezone=UTC&" + busy,
-		"x.db?_pragma=busy_timeout(1)":     "x.db?_pragma=busy_timeout(1)&_timezone=UTC&" + fk,
-		"x.db?_timezone=Europe%2FHelsinki": "x.db?_timezone=Europe%2FHelsinki&" + fk + "&" + busy,
+		"file::memory:?cache=shared":       "file::memory:?cache=shared&_timezone=UTC&" + fk + "&" + busy,
+		"/data/media.db":                   "/data/media.db?_timezone=UTC&" + fk + "&" + busy + file,
+		"file:x.db?cache=shared":           "file:x.db?cache=shared&_timezone=UTC&" + fk + "&" + busy + file,
+		"x.db?_pragma=foreign_keys(0)":     "x.db?_pragma=foreign_keys(0)&_timezone=UTC&" + busy + file,
+		"x.db?_pragma=busy_timeout(1)":     "x.db?_pragma=busy_timeout(1)&_timezone=UTC&" + fk + file,
+		"x.db?_timezone=Europe%2FHelsinki": "x.db?_timezone=Europe%2FHelsinki&" + fk + "&" + busy + file,
+		"x.db?_txlock=deferred":            "x.db?_txlock=deferred&_timezone=UTC&" + fk + "&" + busy + "&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)",
 	}
 	for dsn, want := range cases {
 		if got := connectionDSN(dsn); got != want {
@@ -232,5 +235,61 @@ func TestRemoveOrphanRows_ClosedDatabase(t *testing.T) {
 	_ = s.db.Close()
 	if err := removeOrphanRows(s.db); err == nil {
 		t.Fatal("want an error on a closed database")
+	}
+}
+
+// TestFileStoreReadsDuringWrite: a file store runs in WAL mode on several
+// connections, so a read is answered while another connection holds an open
+// write transaction, and two read-then-write transactions both commit.
+func TestFileStoreReadsDuringWrite(t *testing.T) {
+	s := openFileStore(t)
+	var mode string
+	if err := s.db.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil || mode != "wal" {
+		t.Fatalf("journal_mode = %q, %v; want wal", mode, err)
+	}
+	ctx := context.Background()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO users (username, password_hash) VALUES ('writer', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	readCtx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	var users int
+	if err := s.db.QueryRowContext(readCtx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil {
+		t.Fatalf("read during an open write transaction: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func(i int) {
+			tx, err := s.db.BeginTx(ctx, nil)
+			if err != nil {
+				errs <- err
+				return
+			}
+			defer func() { _ = tx.Rollback() }()
+			var n int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&n); err != nil {
+				errs <- err
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+			if _, err := tx.ExecContext(ctx, `INSERT INTO users (username, password_hash) VALUES (?, 'x')`, fmt.Sprintf("u%d", i)); err != nil {
+				errs <- err
+				return
+			}
+			errs <- tx.Commit()
+		}(i)
+	}
+	for i := 0; i < 2; i++ {
+		if err := <-errs; err != nil {
+			t.Fatalf("concurrent read-then-write transaction: %v", err)
+		}
 	}
 }

@@ -1026,6 +1026,9 @@ class PlayerAudioHandler extends BaseAudioHandler with SeekHandler {
     _notifyQueue();
   }
 
+  /// Playback position granularity of the persisted queue while playing.
+  static const _queuePersistSeconds = 5;
+
   void _watchMusicPositions() {
     unawaited(_musicPositions?.cancel());
     _musicPositions = _player.positionStream.listen((position) {
@@ -1035,7 +1038,12 @@ class PlayerAudioHandler extends BaseAudioHandler with SeekHandler {
         _musicPosition = position;
         if (_queueActive && !_movingTrack && _queueIndex >= 0) {
           final seconds = position.inMilliseconds / 1000;
-          final changed = seconds.floor() != _queuePosition.floor();
+          // Persisting encodes and stores the whole queue; doing it every
+          // second of playback kept the UI isolate and storage busy for
+          // a few seconds of resume precision. Pause, seeks, track changes
+          // and saveProgress (app backgrounding) still persist at once.
+          final changed = (seconds / _queuePersistSeconds).floor() !=
+              (_queuePosition / _queuePersistSeconds).floor();
           _queuePosition = seconds;
           _queuePositionEntry = _albumQueue[_queueIndex].id;
           if (changed) persistMusicQueue?.call();

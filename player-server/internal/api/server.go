@@ -198,7 +198,7 @@ func NewServerWithLogger(deps ServerDeps, logger *slog.Logger) (*Server, error) 
 		mw:            NewMiddleware(deps.Services.Auth, deps.SessionManager, deps.Config.ProxyAuth).WithTrustedOrigins(deps.Config.CORSAllowedOrigins),
 	}
 	s.routes()
-	s.handler = withCORS(s.cfg.CORSAllowedOrigins, s.mw.BootstrapRedirect(s.mux))
+	s.handler = withCompression(withCORS(s.cfg.CORSAllowedOrigins, s.mw.BootstrapRedirect(s.mux)))
 	return s, nil
 }
 

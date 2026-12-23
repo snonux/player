@@ -56,9 +56,17 @@ class AuthenticatedNetworkImage extends ConsumerWidget {
     this.fit,
     this.width,
     this.height,
+    this.fullResolution = false,
   });
 
   final String imageUrl;
+
+  /// Decode the bitmap at its own size. Without it the bitmap is decoded
+  /// at most at twice the size it is laid out at (see [memCacheWidthFor]):
+  /// a folder cover of several thousand pixels shown in a grid tile
+  /// otherwise holds tens of megabytes of memory and decodes slowly while
+  /// scrolling. Set it where the image can be zoomed.
+  final bool fullResolution;
 
   /// File name of the media behind [imageUrl], used to recognise SVG:
   /// thumbnail and stream URLs do not carry the file extension.
@@ -103,6 +111,23 @@ class AuthenticatedNetworkImage extends ConsumerWidget {
         errorWidget: errorWidget,
       );
     }
+    if (fullResolution) return _bitmap(headers, transportUrl, null);
+    return LayoutBuilder(
+      builder: (context, constraints) => _bitmap(
+        headers,
+        transportUrl,
+        memCacheWidthFor(
+          constraints,
+          width: width,
+          height: height,
+          devicePixelRatio: MediaQuery.maybeDevicePixelRatioOf(context) ?? 1,
+        ),
+      ),
+    );
+  }
+
+  Widget _bitmap(
+      Map<String, String> headers, String transportUrl, int? memCacheWidth) {
     return CachedNetworkImage(
       imageUrl: transportUrl,
       cacheKey: authenticatedImageCacheKey(imageUrl, headers),
@@ -110,6 +135,7 @@ class AuthenticatedNetworkImage extends ConsumerWidget {
       fit: fit,
       width: width,
       height: height,
+      memCacheWidth: memCacheWidth,
       placeholder: placeholder,
       errorWidget: (context, _, error) => bitmapErrorOrSvg(
         context,
@@ -124,4 +150,22 @@ class AuthenticatedNetworkImage extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Width in physical pixels to decode a bitmap at, for a box laid out with
+/// [constraints] (or the explicit [width] and [height]), or null when the box
+/// is unbounded. Only the width is limited, so the aspect ratio is kept; it
+/// is twice the box's larger side, enough for [BoxFit.cover] of an image up
+/// to twice as wide as tall (a 16:9 video frame in a square tile) at full
+/// sharpness.
+int? memCacheWidthFor(BoxConstraints constraints,
+    {double? width, double? height, required double devicePixelRatio}) {
+  final w =
+      width ?? (constraints.hasBoundedWidth ? constraints.maxWidth : null);
+  final h =
+      height ?? (constraints.hasBoundedHeight ? constraints.maxHeight : null);
+  final side =
+      [w, h].whereType<double>().fold<double>(0, (a, b) => a > b ? a : b);
+  if (side <= 0 || !side.isFinite) return null;
+  return (side * devicePixelRatio * 2).ceil();
 }

@@ -246,6 +246,7 @@ class _ImageViewerScreenState extends ConsumerState<ImageViewerScreen> {
             imageUrl: url,
             sourceName: snapshot.data!.fileName,
             fit: BoxFit.contain,
+            fullResolution: true,
             placeholder: (_, __) => const _ImageLoading(),
             errorWidget: (_, __, ___) => const _UnavailableImage(),
           ),

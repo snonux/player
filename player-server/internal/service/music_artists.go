@@ -77,8 +77,25 @@ func MusicCredits(song model.Media) []ArtistCredit {
 	for _, person := range people {
 		result = append(result, *person)
 	}
-	sort.Slice(result, func(i, j int) bool { return normalized(result[i].Name) < normalized(result[j].Name) })
+	if len(result) > 1 {
+		names := make(map[string]string, len(result))
+		for _, person := range result {
+			names[person.Key] = normalized(person.Name)
+		}
+		sort.Slice(result, func(i, j int) bool { return names[result[i].Key] < names[result[j].Key] })
+	}
 	return result
+}
+
+// songCredits returns a song's credits, taken from its album's precomputed
+// SongCredits when the album still holds them (an album from the catalog
+// does; a narrowed one may not). The slices may be shared with the catalog:
+// read them only, and copy Roles before appending to it.
+func songCredits(albumCredits map[int64][]ArtistCredit, song model.Media) []ArtistCredit {
+	if credits, ok := albumCredits[song.ID]; ok {
+		return credits
+	}
+	return MusicCredits(song)
 }
 
 // MusicArtists derives all counts and links from already authorized albums.
@@ -88,10 +105,11 @@ func MusicArtists(albums []Album) []Artist {
 	for _, album := range albums {
 		credits := map[string]*ArtistAlbum{}
 		for _, song := range album.Songs {
-			for _, credit := range MusicCredits(song) {
+			for _, credit := range songCredits(album.SongCredits, song) {
 				person := people[credit.Key]
 				if person == nil {
 					person = &Artist{ArtistCredit: credit}
+					person.Roles = append([]string(nil), credit.Roles...)
 					people[credit.Key] = person
 					songIDs[credit.Key] = map[int64]bool{}
 				}
@@ -129,7 +147,11 @@ func MusicArtists(albums []Album) []Artist {
 		sort.Strings(person.Roles)
 		result = append(result, *person)
 	}
-	sort.Slice(result, func(i, j int) bool { return normalized(result[i].Name) < normalized(result[j].Name) })
+	names := make(map[string]string, len(result))
+	for _, person := range result {
+		names[person.Key] = normalized(person.Name)
+	}
+	sort.Slice(result, func(i, j int) bool { return names[result[i].Key] < names[result[j].Key] })
 	return result
 }
 

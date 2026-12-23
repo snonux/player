@@ -152,6 +152,10 @@ func (s *authService) RevokeAPIToken(ctx context.Context, userID, tokenID int64)
 }
 
 // AuthenticateBearer validates a Bearer token and returns a synthetic session.
+// tokenTouchInterval is how stale a token's last use may get before a
+// request records a new one.
+const tokenTouchInterval = time.Minute
+
 func (s *authService) AuthenticateBearer(ctx context.Context, plaintext string) (*model.Session, error) {
 	if plaintext == "" {
 		return nil, ErrInvalidCredentials
@@ -169,7 +173,12 @@ func (s *authService) AuthenticateBearer(ctx context.Context, plaintext string) 
 	if token.ExpiresAt != nil && now.After(*token.ExpiresAt) {
 		return nil, ErrInvalidCredentials
 	}
-	_ = s.store.TouchLastUsed(ctx, token.ID, now)
+	// Every API request of a device carries its token. Recording each use
+	// wrote to the database once per request (and per streamed range);
+	// a minute's precision is all the token list shows.
+	if token.LastUsedAt == nil || now.Sub(*token.LastUsedAt) >= tokenTouchInterval {
+		_ = s.store.TouchLastUsed(ctx, token.ID, now)
+	}
 
 	return syntheticSession(token, now), nil
 }

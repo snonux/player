@@ -55,7 +55,7 @@ def main():
     try:
         server.start()
         client = bootstrap_and_scan(server.origin, credentials, EXPECTED_MEDIA)
-        client.request('POST', '/api/v1/auth/logout', {})
+        client.request('POST', '/api/v1/logout', {})
         print(json.dumps({'fixture_directory': str(directory),
                           'origin': server.origin, 'auth_file': str(auth)}), flush=True)
         server.process.wait()

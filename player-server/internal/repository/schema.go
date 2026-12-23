@@ -281,6 +281,32 @@ CREATE INDEX IF NOT EXISTS idx_permissions_set ON set_permissions(set_id);
 CREATE INDEX IF NOT EXISTS idx_shares_expires ON shares(expires_at);
 `
 
+// lookupIndexesSchema indexes the child side of foreign keys and the
+// per-user reads. Without them SQLite scans the whole child table for every
+// cascaded delete of a media row (a rescan that removes thousands of files
+// scanned every table once per file), and the personal "last played" sort
+// scanned all of a user's listening rows once per media row.
+const lookupIndexesSchema = `
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_playlist_entries_media ON playlist_entries(media_id);
+CREATE INDEX IF NOT EXISTS idx_favorites_media ON favorites(media_id);
+CREATE INDEX IF NOT EXISTS idx_playback_progress_media ON playback_progress(media_id);
+CREATE INDEX IF NOT EXISTS idx_media_tags_tag ON media_tags(tag_id);
+CREATE INDEX IF NOT EXISTS idx_media_bookmarks_media ON media_bookmarks(media_id);
+CREATE INDEX IF NOT EXISTS idx_playback_accumulator_media ON playback_accumulator(media_id);
+CREATE INDEX IF NOT EXISTS idx_music_listening_user_media ON music_listening_sessions(user_id, media_id, qualified_ms);
+CREATE INDEX IF NOT EXISTS idx_music_listening_media ON music_listening_sessions(media_id);
+CREATE INDEX IF NOT EXISTS idx_music_history_media ON music_history_events(media_id);
+CREATE INDEX IF NOT EXISTS idx_provider_lyrics_media ON provider_lyrics(media_id);
+CREATE INDEX IF NOT EXISTS idx_music_ratings_media ON music_ratings(media_id);
+CREATE INDEX IF NOT EXISTS idx_media_notes_user ON media_notes(user_id);
+CREATE INDEX IF NOT EXISTS idx_shares_media ON shares(media_id);
+CREATE INDEX IF NOT EXISTS idx_shares_created_by ON shares(created_by);
+CREATE INDEX IF NOT EXISTS idx_playback_resets_media ON playback_resets(media_id);
+CREATE INDEX IF NOT EXISTS idx_hidden_sets_set ON hidden_sets(set_id);
+`
+
 // execSchema executes a raw SQL schema block against the given database.
 func execSchema(db *sql.DB, name, schema string) error {
 	if _, err := db.Exec(schema); err != nil {
@@ -347,10 +373,18 @@ var schemaSteps = func() []schemaStep {
 		schemaStep{name: "normalize_stored_times", run: normalizeStoredTimes},
 		schemaStep{name: "bookmark_sync_times", run: backfillBookmarkSyncTimes, everyStart: true},
 		schemaStep{name: "remove_orphan_rows", run: removeOrphanRows, everyStart: true},
+		// After every table exists in its final shape: lookup indexes for
+		// foreign keys and per-user reads, and the catalog version triggers.
+		schemaStep{name: "lookup_indexes", run: createLookupIndexes, everyStart: true},
+		schemaStep{name: "catalog_version", run: initializeCatalogVersion, everyStart: true},
 	)
 }()
 
 func createIndexes(db *sql.DB) error { return execSchema(db, "indexes", indexesSchema) }
+
+func createLookupIndexes(db *sql.DB) error {
+	return execSchema(db, "lookup indexes", lookupIndexesSchema)
+}
 
 // initializeSchema creates the database schema for a fresh database and
 // applies pending migrations (schemaSteps).
