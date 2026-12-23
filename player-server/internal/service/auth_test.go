@@ -123,6 +123,8 @@ func TestAuthService_AuthenticateBearer(t *testing.T) {
 	createdAt := now.Add(-time.Hour)
 	expiresAt := now.Add(time.Hour)
 	expiredAt := now.Add(-time.Second)
+	recentUse := now.Add(-10 * time.Second)
+	staleUse := now.Add(-2 * time.Minute)
 
 	tests := []struct {
 		name      string
@@ -134,6 +136,17 @@ func TestAuthService_AuthenticateBearer(t *testing.T) {
 		{
 			name:      "valid",
 			token:     &model.APIToken{ID: 5, UserID: 42, CreatedAt: createdAt, ExpiresAt: &expiresAt},
+			plaintext: "plain",
+			wantTouch: true,
+		},
+		{
+			name:      "used a moment ago",
+			token:     &model.APIToken{ID: 5, UserID: 42, CreatedAt: createdAt, ExpiresAt: &expiresAt, LastUsedAt: &recentUse},
+			plaintext: "plain",
+		},
+		{
+			name:      "used a while ago",
+			token:     &model.APIToken{ID: 5, UserID: 42, CreatedAt: createdAt, ExpiresAt: &expiresAt, LastUsedAt: &staleUse},
 			plaintext: "plain",
 			wantTouch: true,
 		},
