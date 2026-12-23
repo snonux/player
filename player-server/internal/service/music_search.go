@@ -25,7 +25,7 @@ func SearchMusic(albums []Album, query, artist, album string) MusicSearchResult 
 	for _, release := range albums {
 		var people []string
 		for _, song := range release.Songs {
-			names := searchArtistNames(song)
+			names := searchArtistNames(song, songCredits(release.SongCredits, song))
 			people = append(people, names...)
 			title := strings.TrimSuffix(song.FileName, path.Ext(song.FileName))
 			if song.Music != nil && strings.TrimSpace(song.Music.Title) != "" {
@@ -63,9 +63,9 @@ func SearchMusic(albums []Album, query, artist, album string) MusicSearchResult 
 	return result
 }
 
-func searchArtistNames(song model.Media) []string {
+func searchArtistNames(song model.Media, credits []ArtistCredit) []string {
 	names := []string{}
-	for _, person := range MusicCredits(song) {
+	for _, person := range credits {
 		if containsRole(person.Roles, "track_artist") || containsRole(person.Roles, "album_artist") {
 			names = append(names, person.Name)
 		}

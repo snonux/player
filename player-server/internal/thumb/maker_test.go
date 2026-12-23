@@ -336,7 +336,7 @@ func TestFSMaker_ReserveSurvivesDirectoryRemoval(t *testing.T) {
 		t.Errorf("directory created %d times, want 2", len(fsys.mkdirs))
 	}
 
-	fsys = &vanishingDirFS{fakeFS: newFakeFS(), failures: 5}
+	fsys = &vanishingDirFS{fakeFS: newFakeFS(), failures: reserveAttempts}
 	if _, err := NewFSMaker(writing(fsys.fakeFS, 5), fsys, nil).Make(context.Background(), "/s/v.mp4", 1); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("Make error = %v, want it to give up with the not-exist error", err)
 	}

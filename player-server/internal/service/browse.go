@@ -31,6 +31,8 @@ type browseService struct {
 	thumbResolver  thumb.Resolver
 	thumbLayout    thumb.Layout
 	lyricsProvider *ProviderLyrics
+	// catalog keeps the built music catalog between requests.
+	catalog *musicCatalogCache
 }
 
 // NewBrowseService creates a BrowseService with the production filesystem
@@ -53,6 +55,7 @@ func NewBrowseServiceWithResolver(store repository.BrowseServiceStore, clk clock
 		mediaRoot:     mediaRoot,
 		helper:        helper,
 		thumbResolver: resolver,
+		catalog:       &musicCatalogCache{},
 	}
 }
 

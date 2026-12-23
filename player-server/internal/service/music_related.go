@@ -90,7 +90,8 @@ func relatedCandidates(albums []Album, kind string) []relatedCandidate {
 	for _, album := range albums {
 		aggregate := relatedCandidate{item: RelatedMusic{Kind: kind, Key: album.Key, Title: album.Title, CoverMediaID: album.CoverMediaID}, tags: map[string]string{}}
 		for _, song := range album.Songs {
-			tags := relatedSongTags(song)
+			credits := songCredits(album.SongCredits, song)
+			tags := relatedSongTags(song, credits)
 			for tag, label := range tags {
 				aggregate.tags[tag] = label
 			}
@@ -104,7 +105,7 @@ func relatedCandidates(albums []Album, kind string) []relatedCandidate {
 				seen[song.ID] = true
 			}
 			if kind == "artist" {
-				for _, credit := range MusicCredits(song) {
+				for _, credit := range credits {
 					// Synthetic fallback artists cannot establish meaningful similarity.
 					if normalized(credit.Name) == "unknown artist" || normalized(credit.Name) == "various artists" {
 						continue
@@ -131,7 +132,7 @@ func relatedCandidates(albums []Album, kind string) []relatedCandidate {
 	}
 	return result
 }
-func relatedSongTags(song model.Media) map[string]string {
+func relatedSongTags(song model.Media, credits []ArtistCredit) map[string]string {
 	tags := map[string]string{}
 	if song.Music != nil {
 		for _, genre := range song.Music.Genres {
@@ -140,7 +141,7 @@ func relatedSongTags(song model.Media) map[string]string {
 			}
 		}
 	}
-	for _, credit := range MusicCredits(song) {
+	for _, credit := range credits {
 		if normalized(credit.Name) == "unknown artist" || normalized(credit.Name) == "various artists" {
 			continue
 		}

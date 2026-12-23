@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"path"
 	"regexp"
@@ -52,7 +53,14 @@ var releaseIDPattern = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]
 var spokenSourcePattern = regexp.MustCompile(`(?i)(^|[^a-z])audio[\s_-]*books?([^a-z]|$)`)
 
 // MusicAlbums builds aggregates only after the source has applied caller ACLs.
+// A source that keeps a built catalog (the media service) answers from it;
+// any other source builds the albums from its sets and media on each call.
 func MusicAlbums(ctx context.Context, source CatalogSource, userID int64) ([]Album, error) {
+	if cached, ok := source.(musicCatalogProvider); ok {
+		if albums, ok, err := cached.musicCatalog(ctx, userID); err != nil || ok {
+			return albums, err
+		}
+	}
 	sets, err := source.ListSets(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("music sets: %w", err)
@@ -66,37 +74,93 @@ func MusicAlbums(ctx context.Context, source CatalogSource, userID int64) ([]Alb
 	if err != nil {
 		return nil, fmt.Errorf("music songs: %w", err)
 	}
-	groups := map[string]*Album{}
-	for _, song := range media {
+	built := buildAlbums(media, permitted)
+	result := make([]Album, len(built))
+	for i := range built {
+		result[i] = built[i].Album
+	}
+	return result, nil
+}
+
+// builtAlbum is an album with, for each of its songs in canonical order, the
+// song's position in the media listing the album was built from. The first
+// listed song decides the album's title, artist and year.
+type builtAlbum struct {
+	Album
+	seen []int
+}
+
+// isCatalogSong reports whether a media row belongs in the music catalog:
+// live audio in a permitted set that is not a spoken-word book.
+func isCatalogSong(song model.Media, set model.Set) bool {
+	return song.Type == model.MediaTypeAudio && song.DeletedAt == nil &&
+		!strings.EqualFold(path.Ext(song.FileName), ".m4b") &&
+		!spokenSourcePattern.MatchString(set.Name+" "+song.RelPath+" "+song.FileName)
+}
+
+// buildAlbums groups the catalog songs of media into summarized albums in
+// catalog order.
+func buildAlbums(media []model.Media, permitted map[int64]model.Set) []builtAlbum {
+	groups := map[string]*builtAlbum{}
+	order := []*builtAlbum{}
+	for i, song := range media {
 		set, ok := permitted[song.SetID]
-		if !ok || song.Type != model.MediaTypeAudio || song.DeletedAt != nil || strings.EqualFold(path.Ext(song.FileName), ".m4b") || spokenSourcePattern.MatchString(set.Name+" "+song.RelPath+" "+song.FileName) {
+		if !ok || !isCatalogSong(song, set) {
 			continue
 		}
 		album := albumForSong(song, set)
 		group := groups[album.Key]
 		if group == nil {
-			group = &album
+			group = &builtAlbum{Album: album}
 			groups[album.Key] = group
+			order = append(order, group)
 		}
 		group.Songs = append(group.Songs, song)
+		group.seen = append(group.seen, i)
 	}
-	result := make([]Album, 0, len(groups))
-	for _, album := range groups {
-		sort.Slice(album.Songs, func(i, j int) bool { return albumSongLess(album.Songs[i], album.Songs[j]) })
-		summarizeAlbum(album)
+	result := make([]builtAlbum, 0, len(order))
+	for _, album := range order {
+		sortAlbumSongs(album)
+		summarizeAlbum(&album.Album)
 		result = append(result, *album)
 	}
-	sort.Slice(result, func(i, j int) bool {
-		a, b := result[i], result[j]
-		if normalized(a.Artist) != normalized(b.Artist) {
-			return normalized(a.Artist) < normalized(b.Artist)
+	sortAlbums(result)
+	return result
+}
+
+// sortAlbumSongs puts an album's songs, and their listing positions with
+// them, in canonical order.
+func sortAlbumSongs(album *builtAlbum) {
+	sort.Sort(albumSongOrder{album})
+}
+
+type albumSongOrder struct{ *builtAlbum }
+
+func (o albumSongOrder) Len() int           { return len(o.Songs) }
+func (o albumSongOrder) Less(i, j int) bool { return albumSongLess(o.Songs[i], o.Songs[j]) }
+func (o albumSongOrder) Swap(i, j int) {
+	o.Songs[i], o.Songs[j] = o.Songs[j], o.Songs[i]
+	o.seen[i], o.seen[j] = o.seen[j], o.seen[i]
+}
+
+// sortAlbums orders albums by artist, then title, then key. The normalized
+// names are computed once per album, not once per comparison.
+func sortAlbums(albums []builtAlbum) {
+	type sortKey struct{ artist, title string }
+	keys := make(map[string]sortKey, len(albums))
+	for _, album := range albums {
+		keys[album.Key] = sortKey{normalized(album.Artist), normalized(album.Title)}
+	}
+	sort.Slice(albums, func(i, j int) bool {
+		a, b := keys[albums[i].Key], keys[albums[j].Key]
+		if a.artist != b.artist {
+			return a.artist < b.artist
 		}
-		if normalized(a.Title) != normalized(b.Title) {
-			return normalized(a.Title) < normalized(b.Title)
+		if a.title != b.title {
+			return a.title < b.title
 		}
-		return a.Key < b.Key
+		return albums[i].Key < albums[j].Key
 	})
-	return result, nil
 }
 
 // summarizeAlbum (re)derives every song-based field of album from
@@ -136,6 +200,9 @@ func albumCredits(songs []model.Media) (map[int64][]ArtistCredit, []ArtistCredit
 			person := people[credit.Key]
 			if person == nil {
 				copy := credit
+				// Own Roles: appending below must not write into the
+				// per-song credits, which the catalog shares.
+				copy.Roles = append([]string(nil), credit.Roles...)
 				people[credit.Key] = &copy
 				continue
 			}
@@ -150,7 +217,11 @@ func albumCredits(songs []model.Media) (map[int64][]ArtistCredit, []ArtistCredit
 	for _, person := range people {
 		merged = append(merged, *person)
 	}
-	sort.Slice(merged, func(i, j int) bool { return normalized(merged[i].Name) < normalized(merged[j].Name) })
+	names := make(map[string]string, len(merged))
+	for _, person := range merged {
+		names[person.Key] = normalized(person.Name)
+	}
+	sort.Slice(merged, func(i, j int) bool { return names[merged[i].Key] < names[merged[j].Key] })
 	return bySong, merged
 }
 
@@ -186,7 +257,8 @@ func albumForSong(song model.Media, set model.Set) Album {
 }
 
 func catalogKey(prefix, value string) string {
-	return fmt.Sprintf("%s_%x", prefix, sha256.Sum256([]byte(value)))
+	sum := sha256.Sum256([]byte(value))
+	return prefix + "_" + hex.EncodeToString(sum[:])
 }
 func normalized(value string) string {
 	return strings.ToLower(strings.Join(strings.Fields(value), " "))

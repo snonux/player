@@ -51,7 +51,7 @@ func MusicFacetOptions(albums []Album) map[string][]string {
 	}
 	for _, album := range albums {
 		for _, song := range album.Songs {
-			for key, values := range musicSongFacets(song) {
+			for key, values := range musicSongFacets(song, songCredits(album.SongCredits, song)) {
 				for _, value := range values {
 					n := normalized(value)
 					if n != "" {
@@ -82,7 +82,7 @@ func FilterMusic(albums []Album, filter MusicFilter) []Album {
 	for _, album := range albums {
 		songs := []model.Media{}
 		for _, song := range album.Songs {
-			if musicSongMatches(song, filter) {
+			if musicSongMatches(song, songCredits(album.SongCredits, song), filter) {
 				songs = append(songs, song)
 			}
 		}
@@ -108,8 +108,8 @@ func FilterMusic(albums []Album, filter MusicFilter) []Album {
 	return result
 }
 
-func musicSongMatches(song model.Media, filter MusicFilter) bool {
-	facets := musicSongFacets(song)
+func musicSongMatches(song model.Media, credits []ArtistCredit, filter MusicFilter) bool {
+	facets := musicSongFacets(song, credits)
 	for key, choices := range filter {
 		matched := false
 		for _, choice := range choices {
@@ -133,7 +133,7 @@ func musicSongMatches(song model.Media, filter MusicFilter) bool {
 	return true
 }
 
-func musicSongFacets(song model.Media) map[string][]string {
+func musicSongFacets(song model.Media, credits []ArtistCredit) map[string][]string {
 	m := song.Music
 	if m == nil {
 		m = &model.MusicMetadata{}
@@ -142,7 +142,7 @@ func musicSongFacets(song model.Media) map[string][]string {
 	if m.Year > 0 {
 		result["year"] = []string{strconv.Itoa(m.Year)}
 	}
-	for _, person := range MusicCredits(song) {
+	for _, person := range credits {
 		result["role"] = append(result["role"], person.Roles...)
 	}
 	return result
