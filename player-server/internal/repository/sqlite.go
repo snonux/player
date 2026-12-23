@@ -53,10 +53,16 @@ func Open(dsn string) (*SQLite, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	// The schema bootstrap runs on the single connection: some steps change
+	// per-connection pragmas around a table rebuild.
 	s, err := New(db)
 	if err != nil {
 		_ = db.Close()
 		return nil, err
+	}
+	if !isMemoryDSN(dsn) {
+		db.SetMaxOpenConns(fileStoreConnections)
+		db.SetMaxIdleConns(fileStoreConnections)
 	}
 	return s, nil
 }
