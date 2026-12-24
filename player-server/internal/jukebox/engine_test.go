@@ -327,6 +327,66 @@ func TestEngine_FailedPollKeepsLastKnownDevices(t *testing.T) {
 	}
 }
 
+// refusingAdapter is a FakeAdapter that answers volume and device changes
+// with err while it is set, standing in for mpv refusing the property.
+type refusingAdapter struct {
+	*jukebox.FakeAdapter
+	err error
+}
+
+func (a *refusingAdapter) SetVolume(ctx context.Context, volume int) error {
+	if a.err != nil {
+		return a.err
+	}
+	return a.FakeAdapter.SetVolume(ctx, volume)
+}
+
+func (a *refusingAdapter) SetDevice(ctx context.Context, deviceID string) error {
+	if a.err != nil {
+		return a.err
+	}
+	return a.FakeAdapter.SetDevice(ctx, deviceID)
+}
+
+// wj5: the status reports the volume and output the adapter last accepted. A
+// refused change fails the command and leaves both as they were, because no
+// poll reads them back from the output to correct a wrong value.
+func TestEngine_RefusedVolumeAndDeviceKeepStatus(t *testing.T) {
+	fake := &refusingAdapter{FakeAdapter: jukebox.NewFake()}
+	e := jukebox.New(jukebox.Options{Enabled: true, Adapter: fake})
+	ctx := context.Background()
+	refused := errors.New("mpv: error running command")
+	steps := []struct {
+		name       string
+		err        error
+		volume     int
+		output     string
+		wantVolume int
+		wantOutput string
+	}{
+		{"refused on a new engine", refused, 33, "rejected", 80, ""},
+		{"accepted", nil, 40, "hdmi", 40, "hdmi"},
+		{"refused after an accepted change", refused, 33, "rejected", 40, "hdmi"},
+	}
+	for _, s := range steps {
+		fake.err = s.err
+		for _, cmd := range []jukebox.Command{
+			{Action: "volume", Volume: s.volume},
+			{Action: "set_device", OutputID: s.output},
+		} {
+			cmd.UserID, cmd.IsAdmin, cmd.SessionID, cmd.Revision = 1, true, "0123456789abcdef0123456789abcdef", 1
+			if _, err := e.Control(ctx, cmd); !errors.Is(err, s.err) {
+				t.Fatalf("%s: %s: got %v, want %v", s.name, cmd.Action, err, s.err)
+			}
+		}
+		st, err := e.Snapshot(ctx, true)
+		if err != nil || st.Stale || st.Volume != s.wantVolume || st.OutputID != s.wantOutput {
+			t.Fatalf("%s: volume=%d output=%q stale=%v err=%v, want volume=%d output=%q",
+				s.name, st.Volume, st.OutputID, st.Stale, err, s.wantVolume, s.wantOutput)
+		}
+	}
+}
+
 // idleRig is an engine whose fake adapter plays track 2 (index 1) of the
 // queue [1 2 3], 180 s long, with a clock the test steps by hand.
 type idleRig struct {

@@ -345,19 +345,9 @@ func (e *Engine) Control(ctx context.Context, cmd Command) (Status, error) {
 		}
 		e.releaseLocked()
 	case "volume":
-		if e.adapter == nil {
-			err = ErrUnavailable
-		} else {
-			err = e.adapter.SetVolume(ctx, cmd.Volume)
-			e.volume = cmd.Volume
-		}
+		err = e.setVolumeLocked(ctx, cmd.Volume)
 	case "set_device":
-		if e.adapter == nil {
-			err = ErrUnavailable
-		} else {
-			err = e.adapter.SetDevice(ctx, cmd.OutputID)
-			e.deviceID = cmd.OutputID
-		}
+		err = e.setDeviceLocked(ctx, cmd.OutputID)
 	case "status":
 		// refresh via Snapshot path below
 	default:
@@ -377,6 +367,36 @@ func (e *Engine) markStoppedLocked() {
 	e.playing = false
 	e.idle, e.ended = true, true
 	e.position = 0
+}
+
+// setVolumeLocked changes the output volume and stores it only once the
+// adapter accepted it. The stored value is what the status reports and what
+// every load applies again, and no poll reads it back from the output, so a
+// refused value stored here would never be corrected (wj5). The caller holds
+// e.mu.
+func (e *Engine) setVolumeLocked(ctx context.Context, volume int) error {
+	if e.adapter == nil {
+		return ErrUnavailable
+	}
+	if err := e.adapter.SetVolume(ctx, volume); err != nil {
+		return err
+	}
+	e.volume = volume
+	return nil
+}
+
+// setDeviceLocked selects the output device. Like the volume, the choice is
+// stored only once the adapter accepted it (see setVolumeLocked). The caller
+// holds e.mu.
+func (e *Engine) setDeviceLocked(ctx context.Context, deviceID string) error {
+	if e.adapter == nil {
+		return ErrUnavailable
+	}
+	if err := e.adapter.SetDevice(ctx, deviceID); err != nil {
+		return err
+	}
+	e.deviceID = deviceID
+	return nil
 }
 
 func (e *Engine) claimLocked(cmd Command) error {
