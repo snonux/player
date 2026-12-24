@@ -1,1 +1,1 @@
-Faster music browsing: albums, artists, search and filters open much faster on large libraries, and covers use less memory while scrolling. The playing queue is saved less often to save battery. Fixes a rare thumbnail creation failure.
+The jukebox now keeps the previous device or volume in its status if the player rejects a change.
