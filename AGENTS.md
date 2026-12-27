@@ -1,6 +1,8 @@
 # Player Monorepo Agent Notes
 
-This repository contains two components: `player-server/` and `player-android/`.
+This repository contains `player-server/`, `player-android/` and `player-kodi/`.
+
+See `player-kodi/README.md` for packaging and testing the Kodi add-on.
 
 Use `player-server/AGENTS.md` for Go server, web UI, API, database, and deployment work.
 

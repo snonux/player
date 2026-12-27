@@ -1,6 +1,6 @@
 # Player
 
-Player is a self-hosted media player split into a Go server and a Flutter Android client. The server owns the web UI, media library, playback APIs, accounts, and storage; the Android project is the mobile client scaffold that targets the same REST API. This repository is the monorepo root after the split, so start here for orientation and then work in the component directory that matches the change.
+Player is a self-hosted media player with a Go server, a web UI, a Flutter Android client and a Kodi add-on. The clients use the same REST API for library access and playback.
 
 ## Screenshots
 
@@ -21,6 +21,7 @@ Android client (`player-android`):
 ```text
 player-server/   Go server, web UI, API, docs, deployment files
 player-android/  Flutter Android client scaffold
+player-kodi/     Python add-on for Kodi 21
 ```
 
 ## Server
@@ -38,6 +39,12 @@ The Android client lives in [player-android/](player-android/) and has its own [
 Build hint: `cd player-android && flutter analyze && flutter build apk --debug`
 
 The Flutter project is intentionally small for now. Keep Android client changes aligned with the server API documentation in [player-server/docs/api.md](player-server/docs/api.md).
+
+## Kodi
+
+The [Kodi add-on](player-kodi/) supports multiple Player servers. See
+[installing Player on the Vero 4K](doc/vero-4k.md) for ZIP packaging,
+account setup and LAN access.
 
 ## Working From The Root
 

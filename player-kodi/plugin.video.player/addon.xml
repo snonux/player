@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<addon id="plugin.video.player" name="Player" version="0.1.0" provider-name="Paul Buetow">
+  <requires>
+    <import addon="xbmc.python" version="3.0.1"/>
+  </requires>
+  <extension point="xbmc.python.pluginsource" library="addon.py">
+    <provides>video</provides>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="en_GB">Browse your Player servers with the TV remote</summary>
+    <description lang="en_GB">Search sets and folders, play videos and music, and view photos from one or more Player accounts.</description>
+    <platform>all</platform>
+    <license>MIT</license>
+    <source>https://github.com/snonux/player/tree/main/player-kodi</source>
+  </extension>
+</addon>
