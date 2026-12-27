@@ -10,7 +10,8 @@ Kodi handles playback and the TV remote.
   target version. The ZIP was tested with desktop Kodi 21.2. Testing on
   Vero hardware is still pending. OSMC has [ended support for these
   devices](https://osmc.tv/2025/02/announcing-end-of-support-for-vero-4k-and-4k/).
-- Start with the public HTTPS address. The Player server must be running.
+- Use the LAN address if the Vero has [LAN access](#lan-access) and trusts
+  the f3s CA. Otherwise use the public address. The server must be running.
   Use an account with access to the sets you want on the TV. Anyone using
   the same Kodi profile can browse its configured accounts.
 - A USB keyboard makes the initial sign-in easier. The remote also works
@@ -53,7 +54,7 @@ scp player-kodi/plugin.video.player-0.1.0.zip osmc@vero-hostname:/home/osmc/
 | Display name | Public hostname | LAN hostname |
 | --- | --- | --- |
 | Player | `player.f3s.buetow.org` | `player.f3s.lan.buetow.org` |
-| XPlayer | `xplayer.f3s.buetow.org` | `xplayer.f3s.lan.buetow.org` (needs a LAN ingress) |
+| XPlayer | `xplayer.f3s.buetow.org` | `xplayer.f3s.lan.buetow.org` |
 
 Enter only the hostname, optionally with `https://` and a port. Use the
 root address without an API suffix. Each entry has its own token. The
@@ -75,12 +76,15 @@ add-on always streams through the configured hostname.
 
 ## LAN access
 
+Both LAN hostnames point to the CARP virtual IP `10.20.0.138`, shared by
+f0 and f1. Use the hostnames in Kodi so Traefik can select the right service
+and Kodi can verify the HTTPS certificate. The addresses stay the same
+when the active f-host changes.
+
 The current f3s network policy restricts LAN access to the lab and
 authorised WireGuard clients. Ordinary home Wi-Fi can resolve the names
 without being able to reach them. The Vero needs an allowed route and
-must trust the f3s CA. The xPlayer chart also needs a LAN HTTPS ingress
-before using its LAN name. Use the public addresses until those prerequisites
-are met. There is no automatic fallback between addresses.
+must trust the f3s CA. There is no automatic fallback between addresses.
 
 For a Vero with an allowed route, obtain the trusted public CA certificate
 from the f3s administrator. The homelab config repository documents
@@ -93,10 +97,12 @@ ssh osmc@vero-hostname
 sudo install -m 0644 /home/osmc/f3s-lan-ca.crt /usr/local/share/ca-certificates/f3s-lan-ca.crt
 sudo update-ca-certificates
 curl -fsS https://player.f3s.lan.buetow.org/api/v1/server-identity
+curl -fsS https://xplayer.f3s.lan.buetow.org/api/v1/server-identity
 ```
 
-Expect JSON containing `server_id`. Restart Kodi and add a separate
-**Player LAN** entry. If HTTPS fails, check the device clock, route,
+Expect a different `server_id` for each server. Restart Kodi and use
+**Add server** for **Player LAN** and **XPlayer LAN** with the corresponding
+LAN hostnames above. If HTTPS fails, check the device clock, route,
 CA and hostname. Keep certificate verification enabled.
 
 ## Maintenance and troubleshooting
